@@ -336,6 +336,7 @@ document.body.append(dialog);
 const month=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit"}).formatToParts(new Date());
 $("cv-training-month").value=month.find(p=>p.type==="year").value+"-"+month.find(p=>p.type==="month").value;
 $("cv-training-open").onclick=()=>{render();dialog.showModal()};
+$("cv-main-import")?.addEventListener("click",()=>$("cv-training-open").click());
 $("cv-training-close").onclick=()=>dialog.close();
 $("cv-training-month").onchange=render;
 $("cv-training-add").onclick=()=>addDraft({date:$("cv-training-month").value+"-01"});
