@@ -104,8 +104,8 @@ function addDraft(e={}){draft.push({date:"",subject:"",source:$("cv-training-sou
 function renderDraft(){
  $("cv-training-draft").innerHTML=draft.map((e,i)=>'<div class="cvt-edit"><div class="cvt-edit-head"><b>Entry '+(i+1)+'</b><button type="button" data-remove="'+i+'">Remove</button></div>'+(e.fileName?'<small>From: '+esc(e.fileName)+'</small>':'')+'<div class="cvt-fields">'+[["date","Date","date"],["subject","Activity","text"],["report",e.reportCalculated?"Report (auto: SIM − 1h)"+(e.reportPreviousDay?" · previous day":""):"Report"+(e.reportPreviousDay?" · previous day":""),"time"],["start","Session start","time"],["end","End","time"],["instructor","Instructor","text"],["trainees","Trainees / training partners","text"],["venue","Venue / classroom","text"],["aircraft","Aircraft / simulator","text"],["slot","Slot","text"],["detail","Other notes","text"]].map(([k,label,type])=>'<label>'+label+'<input type="'+type+'" data-index="'+i+'" data-field="'+k+'" value="'+esc(e[k]||"")+'"></label>').join("")+'<label>Source<select data-index="'+i+'" data-field="source">'+["Academy ground","Academy simulator"].map(v=>'<option '+(e.source===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label></div></div>').join("");
  $("cv-training-commit").disabled=busy||!!pendingFiles.length||!draft.length;
- const invalid=draft.map(normalized).filter(e=>!e.date||!e.subject||!["Academy ground","Academy simulator"].includes(e.source)).length;
- const brief=$("cv-training-save-status");if(brief&&!busy)brief.textContent=invalid?invalid+" entries need a date or activity before saving.":draft.length?draft.length+" entries ready to review and save.":"Select roster files to begin.";
+ const invalid=draft.map(normalized).filter(e=>!validDraft(e)).length;
+ const brief=$("cv-training-save-status");if(brief&&!busy)brief.textContent=invalid?invalid+" entries need a date, activity or timing before saving.":draft.length?draft.length+" entries ready to review and save.":"Select roster files to begin.";
  $("cv-training-commit").textContent="Add to CrewView: "+draft.length+" "+(draft.length===1?"entry":"entries");
 }
 function parseText(raw,source){
@@ -496,7 +496,7 @@ async function processSelected(entries){
     const rows=result.rows.length?result.rows:parseText(f.raw,f.source);
     if(!isRosterEvidence(f.raw,rows,f.source)){f.status="Skipped — not recognised as roster";f.error="";continue;}
     const added=addExtracted(rows,f.name,f.id);count+=added;
-    const incomplete=rows.map(normalized).filter(e=>!e.date||!e.subject||(!["OFF","PUBLIC HOLIDAY"].includes(e.subject)&&(!e.report||!e.end))).length;
+    const incomplete=rows.map(normalized).filter(e=>!validDraft(e)).length;
     f.status=rows.length?added+" new drafts"+(rows.length>added?" · "+(rows.length-added)+" duplicates skipped":"")+(incomplete?" · "+incomplete+" incomplete":""):"Needs review";
     if(!rows.length){failed++;f.error="No entries recognized. Open this file to inspect extracted text, or use manual entry."}else if(incomplete){failed++;f.error="Some extracted entries have missing dates, subjects or times. Correct the draft fields before saving."}
    }catch(err){failed++;f.status="Could not read";f.error=String(err.message||err)}
@@ -516,15 +516,17 @@ $("cv-training-mixed").onchange=handleUpload;
 $("cv-training-draft").addEventListener("input",e=>{const el=e.target;if(el.dataset.field&&draft[+el.dataset.index]){const i=+el.dataset.index,k=el.dataset.field;draft[i][k]=el.value;if(k==="report")draft[i].reportCalculated=false;if(k==="start"||k==="report"||k==="source"){draft[i]=autoReport(draft[i]);const report=$("cv-training-draft").querySelector(`[data-index="${i}"][data-field="report"]`);if(report&&k!=="report")report.value=draft[i].report||"";}}});
 $("cv-training-draft").addEventListener("click",e=>{if(e.target.dataset.remove!==undefined){draft.splice(+e.target.dataset.remove,1);renderDraft()}});
 
-function validDraft(e){return Boolean(e.date&&e.subject&&["Academy ground","Academy simulator"].includes(e.source))}
+function validDraft(e){return Boolean(e.date&&e.subject&&["Academy ground","Academy simulator"].includes(e.source)&&(["OFF","PUBLIC HOLIDAY"].includes(e.subject)||(e.report&&e.start&&e.end)))}
 function commitDrafts(partial=false){
  if(busy||pendingFiles.length)return;
  const allRows=draft.map(normalized),bad=allRows.map((e,i)=>validDraft(e)?-1:i).filter(i=>i>=0);
+ for(const f of batchFiles){const linked=draft.filter(e=>e.fileId===f.id);if(linked.length&&linked.every(e=>validDraft(normalized(e)))&&f.error?.startsWith("Some extracted entries")){f.error="";f.status=linked.length+" reviewed entries";}}
+ renderFiles();
  if(!partial&&(bad.length||batchFiles.some(f=>f.error))){
   const first=bad[0];
   for(const [i,node] of [...$("cv-training-draft").children].entries())node.classList.toggle("cvt-invalid",bad.includes(i));
   $("cv-training-partial").hidden=!allRows.some(validDraft);
-  message(bad.length?bad.length+" entries are missing a date or activity. Fix the highlighted entries, or save valid entries only.":"Some files need attention. Check them, or choose Save valid entries only.");
+  message(bad.length?bad.length+" entries are missing a date, activity or timing. Fix the highlighted entries, or save valid entries only.":"Some files need attention. Check them, or choose Save valid entries only.");
   if(first!==undefined)$("cv-training-draft").children[first]?.scrollIntoView({block:"center",behavior:"smooth"});
   return;
  }
