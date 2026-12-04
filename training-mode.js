@@ -407,7 +407,7 @@ async function handleUpload(e){
     }
     const rows=result.rows.length?result.rows:parseText(f.raw,f.source);
     const added=addExtracted(rows,f.name,f.id);count+=added;
-    const incomplete=rows.filter(e=>!e.date||!e.subject||(!["OFF","PUBLIC HOLIDAY"].includes(e.subject)&&(!e.report||!e.end))).length;
+    const incomplete=rows.map(normalized).filter(e=>!e.date||!e.subject||(!["OFF","PUBLIC HOLIDAY"].includes(e.subject)&&(!e.report||!e.end))).length;
     f.status=rows.length?added+" new drafts"+(rows.length>added?" · "+(rows.length-added)+" duplicates skipped":"")+(incomplete?" · "+incomplete+" incomplete":""):"Needs review";
     if(!rows.length){failed++;f.error="No entries recognized. Open this file to inspect extracted text, or use manual entry."}else if(incomplete){failed++;f.error="Some extracted entries have missing dates, subjects or times. Correct the draft fields before saving."}
    }catch(err){failed++;f.status="Could not read";f.error=String(err.message||err)}
