@@ -18,9 +18,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 },{once:true});
 
 const themeToggle=document.querySelector("#themeToggle");
-const themeIcon=document.querySelector("#themeIcon");
-const themeText=document.querySelector("#themeText");
-
+const calendarThemeToggle=document.querySelector("#calendarThemeButton");
 function preferredTheme(){
   const saved=localStorage.getItem("crewview-theme");
   if(saved==="dark"||saved==="light") return saved;
@@ -28,17 +26,39 @@ function preferredTheme(){
 }
 function applyTheme(theme){
   document.documentElement.dataset.theme=theme;
-  if(themeIcon) themeIcon.textContent=theme==="dark"?"☀️":"🌙";
-  if(themeText) themeText.textContent=theme==="dark"?"Light":"Dark";
-  if(themeToggle) themeToggle.setAttribute("aria-label",theme==="dark"?"Switch to light mode":"Switch to dark mode");
+  for(const button of [themeToggle,calendarThemeToggle]){
+    button?.setAttribute("aria-checked",String(theme==="dark"));
+  }
+}
+function chooseTheme(theme){
+  localStorage.setItem("crewview-theme",theme);
+  applyTheme(theme);
+}
+function bindThemeSwitch(button){
+  if(!button)return;
+  let start=null,swiped=false;
+  button.addEventListener("pointerdown",e=>{start=e.clientX;swiped=false;});
+  button.addEventListener("pointercancel",()=>{start=null;swiped=false;});
+  button.addEventListener("pointerup",e=>{
+    if(start!==null&&Math.abs(e.clientX-start)>12){
+      chooseTheme(e.clientX>start?"dark":"light");swiped=true;
+    }
+    start=null;
+  });
+  button.addEventListener("click",e=>{
+    if(swiped&&e.detail!==0){swiped=false;return;}
+    swiped=false;
+    chooseTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+  });
+  button.addEventListener("keydown",e=>{
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+      e.preventDefault();chooseTheme(e.key==="ArrowRight"?"dark":"light");
+    }
+  });
 }
 applyTheme(preferredTheme());
-themeToggle?.addEventListener("click",()=>{
-  const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
-  localStorage.setItem("crewview-theme",next);
-  applyTheme(next);
-  requestAnimationFrame(syncCalendarThemeButton);
-});
+bindThemeSwitch(themeToggle);
+bindThemeSwitch(calendarThemeToggle);
 
 import { AIRPORT_TIMEZONES } from "./airport-timezones.js";
 import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
@@ -7435,19 +7455,8 @@ $("#calendarToday")?.addEventListener("click",()=>{
 });
 
 function syncCalendarThemeButton(){
-  const isLight=document.documentElement.dataset.theme==="light";
-  $("#calendarThemeIcon").textContent=isLight?"🌙":"☀";
-  $("#calendarThemeText").textContent=isLight?"Dark":"Light";
-  $("#calendarThemeButton")?.setAttribute(
-    "aria-label",
-    isLight?"Switch to dark mode":"Switch to light mode"
-  );
+  calendarThemeToggle?.setAttribute("aria-checked",String(document.documentElement.dataset.theme==="dark"));
 }
-
-$("#calendarThemeButton")?.addEventListener("click",()=>{
-  themeToggle?.click();
-  requestAnimationFrame(syncCalendarThemeButton);
-});
 
 function openCalendarViewSheet(){
   const sheet=$("#calendarViewSheet");
