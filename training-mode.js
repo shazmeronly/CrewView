@@ -113,13 +113,13 @@ function parseText(raw,source){
  if(chosen==="Academy ground"){
   
   for(const line of lines){
-   const m=line.match(/^\s*(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[- ](?:20\d{2}))/i);
+   const m=line.match(/^\s*(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[- ](?:20\d{2}|\d{2}))/i);
    if(!m)continue;
-   const d=dateISO(m[1]),rest=line.slice(m[0].length);
+   const d=academyDateText(m[1]),rest=line.slice(m[0].length);
    const a=rest.match(/\b(?:CBT|PERFORMANCE|SYSTEM EXAM|LVO\s*\/\s*EDTO|PBN\s*\/\s*RNP AR|RVSM|AVSEC|SEP|OFF DAY|PUBLIC HOLIDAY)\b/i);
    // Blank subject cells may belong to vertically merged PDF cells; require manual verification.
    const t=times(rest);
-   out.push({date:d,subject:a?subject(a[0]):"",source:chosen,report:t[0]||"",start:"",end:t[1]||"",detail:"",venue:rest.match(/CLASSROOM\s*\d+/i)?.[0]||""});
+   out.push({date:d,subject:a?subject(a[0]):"",source:chosen,report:t[0]||"",start:t[0]||"",end:t[1]||"",detail:"",venue:rest.match(/CLASSROOM\s*\d+/i)?.[0]||""});
   }
  }else{
   for(const line of lines){
@@ -221,10 +221,108 @@ async function calendarImageRows(file,worker,raw){
  }finally{URL.revokeObjectURL(url)}
 }
 
+
+function academyDateText(raw){
+ const m=String(raw||"").match(/\b(\d{1,2})\s*[-/. ]\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*[-/. ]\s*(20\d{2}|\d{2})\b/i);
+ return m?dateISO(m[1]+"-"+m[2]+"-"+(m[3].length===2?"20"+m[3]:m[3])):"";
+}
+function groupLines(values){
+ const out=[];let a=null,b=null;
+ for(const v of values){if(a===null){a=b=v}else if(v<=b+2){b=v}else{out.push(Math.round((a+b)/2));a=b=v}}
+ if(a!==null)out.push(Math.round((a+b)/2));return out;
+}
+function groundTableGeometry(canvas){
+ const {width:w,height:h}=canvas,p=canvas.getContext("2d").getImageData(0,0,w,h).data;
+ const dark=(x,y)=>{const i=(y*w+x)*4;return Math.max(p[i],p[i+1],p[i+2])<150};
+ const blue=(x,y)=>{const i=(y*w+x)*4,r=p[i],g=p[i+1],b=p[i+2];return r<75&&b>45&&b>r*1.6&&b>g*1.2};
+ let best=0,by=0,headerRows=[];
+ for(let y=0;y<h;y++){let n=0;for(let x=0;x<w;x+=2)if(blue(x,y))n++;if(n>w*.175)headerRows.push(y);if(n>best){best=n;by=y}}
+ if(best<w*.175)return null;
+ const band=[];for(let y=by;y<h&&headerRows.includes(y);y++)band.push(y);
+ const top=band.at(-1)||by;
+ let left=w,right=0;for(let x=0;x<w;x++)if(blue(x,by)){left=Math.min(left,x);right=Math.max(right,x)}
+ if(right-left<w*.35)return null;
+ let end=top,miss=0;for(let y=top+1;y<h;y++){
+  let yes=false;for(let x=Math.max(0,left-4);x<=Math.min(w-1,left+4);x++)if(dark(x,y))yes=true;
+  if(yes){end=y;miss=0}else if(++miss>8)break;
+ }
+ if(end-top<100)return null;
+ let cols=[];for(let x=Math.max(0,left-5);x<=Math.min(w-1,right+5);x++){
+  let n=0;for(let y=top;y<=end;y++)if(dark(x,y))n++;
+  if(n>(end-top)*.55)cols.push(x)
+ }
+ cols=groupLines(cols);if(cols.length!==7)return null;
+ const boundaries=[];
+ for(let i=0;i<6;i++){
+  const a=cols[i]+4,b=cols[i+1]-4,lines=[];
+  for(let y=top;y<=end;y++){let n=0;for(let x=a;x<=b;x++)if(dark(x,y))n++;if(n>(b-a+1)*.65)lines.push(y)}
+  let edges=groupLines(lines);if(!edges.length||edges[0]-top>5)edges.unshift(top);if(end-edges.at(-1)>5)edges.push(end);
+  boundaries.push(edges);
+ }
+ if(boundaries[0].length<4||boundaries[0].length>42)return null;
+ return {cols,top,end,boundaries};
+}
+function groundRowsFromWords(geo,words,scale){
+ const {cols,top,boundaries}=geo;
+ const tokens=words.filter(w=>w.text?.trim()&&w.bbox).map(w=>({t:w.text,x:cols[0]+(w.bbox.x0+w.bbox.x1)/2/scale,y:top+(w.bbox.y0+w.bbox.y1)/2/scale}));
+ function textIn(x0,x1,y0,y1){
+  const v=tokens.filter(t=>t.x>x0&&t.x<x1&&t.y>y0&&t.y<y1).sort((a,b)=>a.y-b.y);
+  const lines=[];for(const t of v){let line=lines.find(l=>Math.abs(l.y-t.y)<4);if(!line){line={y:t.y,words:[]};lines.push(line)}line.words.push(t)}
+  return lines.map(l=>l.words.sort((a,b)=>a.x-b.x).map(t=>t.t).join(" ")).join(" ").trim();
+ }
+ function cell(col,y){
+  const edges=boundaries[col];for(let i=0;i<edges.length-1;i++)if(y>=edges[i]&&y<edges[i+1])return {text:textIn(cols[col],cols[col+1],edges[i],edges[i+1]),a:edges[i],b:edges[i+1]};
+  return {text:"",a:0,b:0};
+ }
+ const dates=boundaries[0],rows=[];
+ for(let i=0;i<dates.length-1;i++){
+  const a=dates[i],b=dates[i+1],y=(a+b)/2;
+  const date=academyDateText(cell(0,y).text);
+  const from=clock(cell(1,y).text.replace(/\s/g,"")),to=clock(cell(2,y).text.replace(/\s/g,""));
+  const subjectCell=cell(3,y),inst=cell(4,y),venue=cell(5,y);
+  const shared=textIn(cols[1],cols[6],subjectCell.a,subjectCell.b);
+  const special=!from&&!to?shared.match(/\b(OFF\s*DAY|PUBLIC\s*HOLIDAY)\b/i):null;
+  const name=special?subject(special[0]):subject(subjectCell.text);
+  rows.push({date,subject:name,source:"Academy ground",report:special?"":from,start:special?"":from,end:special?"":to,instructor:special?"":inst.text,venue:special?"":venue.text,detail:""});
+ }
+ return rows;
+}
+async function groundImageRows(file,worker){
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+  const c=document.createElement("canvas"),ratio=Math.min(1,2200/img.naturalWidth);c.width=Math.round(img.naturalWidth*ratio);c.height=Math.round(img.naturalHeight*ratio);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  const geo=groundTableGeometry(c);if(!geo)return [];
+  const {cols,top,end,boundaries}=geo,scale=Math.min(3,3300/(cols[6]-cols[0]));
+  const composite=document.createElement("canvas");composite.width=Math.ceil((cols[6]-cols[0])*scale);composite.height=Math.ceil((end-top)*scale);
+  const ctx=composite.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,composite.width,composite.height);
+  ctx.drawImage(c,cols[0],top,cols[6]-cols[0],end-top,0,0,composite.width,composite.height);
+  // Remove only physical table rules; do not erase text spanning merged cells.
+  for(let col=0;col<6;col++)for(const y of boundaries[col])ctx.fillRect((cols[col]-cols[0])*scale,(y-top)*scale-2*scale,(cols[col+1]-cols[col])*scale,4*scale);
+  for(const x of cols){
+   // Vertical rules do not exist in the merged OFF DAY / PUBLIC HOLIDAY cells.
+   const source=c.getContext("2d"),p=source.getImageData(Math.max(0,x-1),top,3,end-top).data;
+   for(let j=0;j<end-top;j++){
+    let n=0;for(let k=0;k<3;k++){const idx=(j*3+k)*4;if(Math.max(p[idx],p[idx+1],p[idx+2])<150)n++}
+    // Only erase sustained vertical strokes, not characters crossing this column.
+    if(n&&j>3&&j<end-top-4){
+     let continuous=true;for(const offset of [-3,3]){let count=0;for(let k=0;k<3;k++){const idx=((j+offset)*3+k)*4;if(Math.max(p[idx],p[idx+1],p[idx+2])<150)count++}if(!count)continuous=false}
+     if(continuous)ctx.fillRect((x-cols[0])*scale-scale,j*scale,2.5*scale,scale+1);
+    }
+   }
+  }
+  message("Reading ground school table and merged cells…");
+  await worker.setParameters({tessedit_pageseg_mode:"11",tessedit_char_whitelist:""});
+  const output=(await worker.recognize(composite)).data;
+  const rows=groundRowsFromWords(geo,output.words||[],scale);
+  return rows.some(e=>e.date&&e.subject)?rows:[];
+ }finally{URL.revokeObjectURL(url)}
+}
+
 async function imageText(file,source="auto"){
  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
  const worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")message("Reading screenshot: "+Math.round(m.progress*100)+"%")}});
- try{const raw=(await worker.recognize(file)).data.text;let rows=[];if(source!=="Academy ground"){try{rows=await calendarImageRows(file,worker,raw)}catch(err){console.warn("Calendar block recognition failed",err)}}return {raw,rows}}finally{await worker.terminate()}
+ try{const raw=(await worker.recognize(file)).data.text;let rows=[];const ground=source==="Academy ground"||/GROUND\s*SCHOOL|COURSE\s*SUBJECTS/i.test(raw);if(ground||source==="auto"){try{rows=await groundImageRows(file,worker)}catch(err){console.warn("Ground table recognition failed",err)}}if(!rows.length&&!ground&&source!=="Academy ground"){try{rows=await calendarImageRows(file,worker,raw)}catch(err){console.warn("Calendar block recognition failed",err)}}return {raw,rows}}finally{await worker.terminate()}
 }
 const style=document.createElement("style");style.textContent=
 "#cv-training{box-sizing:border-box;width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;overflow-x:hidden;border:1px solid #a8b7c9;border-radius:16px;padding:16px;color:#172b45;background:#fff;overflow:auto}#cv-training::backdrop{background:#0009}[data-theme=dark] #cv-training{background:#172334;color:#eef4ff;border-color:#425670}#cv-training h2,#cv-training h3{margin:0 0 8px}#cv-training button,#cv-training input,#cv-training select,#cv-training textarea{font:inherit;color:inherit;background:transparent;border:1px solid #8294aa;border-radius:8px;padding:8px;max-width:100%;box-sizing:border-box}#cv-training button{cursor:pointer}#cv-training button:disabled{opacity:.5}#cv-training .cvt-primary{background:#0b5cab;color:white;border-color:#0b5cab}#cv-training label{display:grid;gap:4px;font-size:12px}#cv-training .cvt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#cv-training .cvt-fields input{width:100%;min-width:0}#cv-training .cvt-edit,#cv-training .cvt-day{border:1px solid #8294aa66;border-radius:10px;padding:10px;margin:8px 0}#cv-training .cvt-edit-head,#cv-training .cvt-top{display:flex;align-items:center;justify-content:space-between;gap:8px}#cv-training .cvt-row{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 0;border-bottom:1px solid #8294aa44}#cv-training .cvt-row small{grid-column:1/-1}#cv-training .cvt-row span{font-size:11px;color:#6281a1}#cv-training em{font-size:11px;font-style:normal;color:#b76c00}#cv-training p{font-size:13px;margin:8px 0}#cv-training .cvt-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#cv-training summary{cursor:pointer;font-weight:bold}#cv-training-preview{max-width:100%;max-height:300px;object-fit:contain}#cv-training-status{min-height:18px}#cv-training textarea{width:100%;min-height:80px}#cv-training small{font-size:12px}#cv-training .cvt-upload{display:grid;gap:8px;margin:12px 0}#cv-training .cvt-upload-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}#cv-training .cvt-upload-buttons button{min-height:48px;font-size:16px;font-weight:600;white-space:normal}#cv-training input:not([type=file]),#cv-training textarea,#cv-training select{min-width:0;font-size:16px}#cv-training label{min-width:0}#cv-training [hidden]{display:none!important}#cv-training .cvt-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0}#cv-training .cvt-cell{min-width:0;min-height:49px;padding:3px;display:flex;flex-direction:column;align-items:stretch;gap:3px;font-size:11px;text-align:left;overflow:hidden}#cv-training .cvt-cell span{font-size:9px;line-height:1.15;padding:3px 2px;border-radius:3px;overflow-wrap:anywhere;color:white}#cv-training .cvt-sim{background:#b91c1c}#cv-training .cvt-ground{background:#0b5cab}#cv-training .cvt-off{background:#64748b}#cv-training .cvt-weekday{text-align:center;font-size:11px}#cv-training .cvt-file{border:1px solid #8294aa66;border-radius:8px;padding:8px;margin:5px 0;overflow-wrap:anywhere}#cv-training .cvt-file summary{font-size:13px}#cv-training .cvt-file-preview{max-width:100%;max-height:240px;object-fit:contain}";
@@ -309,8 +407,9 @@ async function handleUpload(e){
     }
     const rows=result.rows.length?result.rows:parseText(f.raw,f.source);
     const added=addExtracted(rows,f.name,f.id);count+=added;
-    f.status=rows.length?added+" new drafts"+(rows.length>added?" · "+(rows.length-added)+" duplicates skipped":""):"Needs review";
-    if(!rows.length){failed++;f.error="No entries recognized. Open this file to inspect extracted text, or use manual entry."}
+    const incomplete=rows.filter(e=>!e.date||!e.subject||(!["OFF","PUBLIC HOLIDAY"].includes(e.subject)&&(!e.report||!e.end))).length;
+    f.status=rows.length?added+" new drafts"+(rows.length>added?" · "+(rows.length-added)+" duplicates skipped":"")+(incomplete?" · "+incomplete+" incomplete":""):"Needs review";
+    if(!rows.length){failed++;f.error="No entries recognized. Open this file to inspect extracted text, or use manual entry."}else if(incomplete){failed++;f.error="Some extracted entries have missing dates, subjects or times. Correct the draft fields before saving."}
    }catch(err){failed++;f.status="Could not read";f.error=String(err.message||err)}
    finally{delete f.file;renderFiles();renderDraft()}
   }
