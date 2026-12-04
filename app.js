@@ -399,6 +399,7 @@ function academySubject(v){
  if(/738HSEPZ|^SEP$/.test(t))return "SEP";
  if(/738HAVSZ|^AVSEC$/.test(t))return "AVSEC";
  if(/^(?:D|DO\d?|OFF(?: DAY)?)$/.test(t))return "OFF";
+ if(t==="PH")return "PUBLIC HOLIDAY";
  return t;
 }
 function academyDate(v){const d=parseRosterDate(String(v||""));return d?calendarDateKeyFromDate(d):""}
@@ -432,11 +433,11 @@ function academyOverlay(rows){
    const matching=original.find(r=>academySubject(r.item)===e.subject);
    if(matching&&!preferred){
     const compatible=(!e.report||!matching.dutyStart||e.report===matching.dutyStart)&&(!e.end||!matching.dutyEnd||e.end===matching.dutyEnd);
-    if(compatible){matching._academy=e;continue;}
+    if(compatible){matching._academy=e;if(e.subject==="OFF")matching.item="D";continue;}
    }
    // Preserve actual operational flights even where an Academy source conflicts.
    if(preferred){result=result.filter(r=>!(original.includes(r)&&!/^MH\d+/i.test(r.item||"")&&["training","simulator","off","admin"].includes(calendarCategory(r))))}
-   result.push({date:display,day:dayName(display),_actualDate:display,_academy:e,item:e.subject==="OFF"?"OFF":e.subject,dutyStart:e.report||"",dep:e.start||"",arr:e.end||"",dutyEnd:"",work:off?"":e.source==="Academy simulator"?"SIM":"TRG",block:"",duty:"",ac:e.aircraft||""});
+   result.push({date:display,day:dayName(display),_actualDate:display,_academy:e,item:e.subject==="OFF"?"D":e.subject==="PUBLIC HOLIDAY"?"PH":e.subject,dutyStart:e.report||"",dep:e.start||"",arr:e.end||"",dutyEnd:"",work:off?"":e.source==="Academy simulator"?"SIM":"TRG",block:"",duty:"",ac:e.aircraft||""});
   }
   // Do not show an empty day when a conflict choice hides all Academy rows.
   if(!result.some(r=>academyDate(r._actualDate||r.date)===date))result.push({date:display,day:dayName(display),_syntheticCalendarRow:true});
@@ -543,7 +544,7 @@ function classifyRows(){
 
     if(tr.dataset.overnightContinuation==="1"){
       tr.classList.add("row-overnight-continuation");
-    }else if(tr.dataset.academy&&!["OFF","D","PUBLIC HOLIDAY"].includes(item)){
+    }else if(tr.dataset.academy&&!["OFF","D","PH","PUBLIC HOLIDAY"].includes(item)){
       tr.classList.add("row-training");
     }else if(
       item==="DSA" ||
@@ -559,6 +560,7 @@ function classifyRows(){
       tr.classList.add("row-training");
     }else if(
       item==="D" ||
+      item==="PH" ||
       item==="OFF" ||
       item.startsWith("DO")
     ){
