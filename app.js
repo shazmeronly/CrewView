@@ -383,8 +383,16 @@ function applyOnePageFit(){
 }
 
 
+function academyReportDefault(e){
+ if(e.source!=="Academy simulator")return e;
+ const m=String(e.start||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);if(!m)return e;
+ const minutes=Number(m[1])*60+Number(m[2])-60,v=(minutes+1440)%1440;
+ const calculated=!e.report||e.reportCalculated;
+ const report=calculated?String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0"):e.report;
+ return {...e,report,reportCalculated:!!calculated,reportPreviousDay:report>e.start};
+}
 function academyStore(){
- try{const x=JSON.parse(localStorage.getItem("crewview-training-v1")||"{}");return {events:Array.isArray(x.events)?x.events:[],choices:x.choices||{}}}catch{return {events:[],choices:{}}}
+ try{const x=JSON.parse(localStorage.getItem("crewview-training-v1")||"{}");return {events:Array.isArray(x.events)?x.events.map(academyReportDefault):[],choices:x.choices||{}}}catch{return {events:[],choices:{}}}
 }
 function academySubject(v){
  const t=String(v||"").trim().toUpperCase().replace(/\s+/g," ");
@@ -438,7 +446,7 @@ function academyOverlay(rows){
 function academyDetailHTML(row){
  const date=academyDate(row._actualDate||row.date),entries=academyEntriesForMonth(date.slice(0,7)).filter(e=>e.date===date);
  if(!entries.length)return "";
- return '<div class="academy-details">'+entries.map(e=>'<section style="padding:10px 0;border-bottom:1px solid #7892a455"><strong>'+esc(e.subject)+'</strong><small style="display:block"> '+esc(e.source)+' · local time</small>'+[["Reporting",e.report],["Session start",e.start],["Session end",e.end],["Instructor",e.instructor],["Trainees / training partners",e.trainees],["Venue / classroom",e.venue],["Aircraft / simulator",e.aircraft],["Slot",e.slot],["Notes",e.detail]].map(([label,v])=>'<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin:6px 0"><span>'+esc(label)+'</span><b style="overflow-wrap:anywhere">'+esc(v||"Not supplied")+'</b></div>').join("")+'</section>').join("")+'<small>Academy entries are user-reviewed imports. Refer to official training roster for confirmation.</small></div>';
+ return '<div class="academy-details">'+entries.map(e=>'<section style="padding:10px 0;border-bottom:1px solid #7892a455"><strong>'+esc(e.subject)+'</strong><small style="display:block"> '+esc(e.source)+' · local time</small>'+[["Reporting",e.report?e.report+(e.reportPreviousDay?" (previous day)":"")+(e.reportCalculated?" · calculated −1h":""):""],["Session start",e.start],["Session end",e.end],["Instructor",e.instructor],["Trainees / training partners",e.trainees],["Venue / classroom",e.venue],["Aircraft / simulator",e.aircraft],["Slot",e.slot],["Notes",e.detail]].map(([label,v])=>'<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin:6px 0"><span>'+esc(label)+'</span><b style="overflow-wrap:anywhere">'+esc(v||"Not supplied")+'</b></div>').join("")+'</section>').join("")+'<small>Academy entries are user-reviewed imports. Refer to official training roster for confirmation.</small></div>';
 }
 function showAcademyDetails(row){
  const panel=$("#calendarSelected"),content=panel?.querySelector(".v125-duty-content");if(!content)return;
@@ -2972,7 +2980,8 @@ function rosterScheduledUtcMs(dateText,timeText,airport=""){
 }
 
 function dutyDateTime(row){
-  const sourceDate=sourceRosterDate(row);
+  let sourceDate=sourceRosterDate(row);
+  if(row?._academy?.reportPreviousDay){const d=parseRosterDate(sourceDate);if(d){d.setDate(d.getDate()-1);sourceDate=fmtDate(d)}}
   if(!sourceDate || !row?.dutyStart) return null;
   const dep=(parseStationClock(row.dep)||{}).station || baseAirportCode();
   const ms=rosterScheduledUtcMs(sourceDate,row.dutyStart,dep);
@@ -6436,7 +6445,7 @@ function timelineLayoverCard(event){
 }
 
 function timelineGroundCard(event){
-  if(event.academy){const e=event.academy;return `<article class="cv-tl-card cv-tl-ground-card"><div class="cv-tl-ground-head"><span class="cv-tl-icon cv-tl-icon-ground">▣</span><div><strong>${esc(e.subject)}</strong><span>${esc(e.source)}</span></div></div><div class="cv-tl-ground-times"><span><small>REPORT</small><strong>${esc(e.report||"—")}</strong></span><span><small>SESSION START</small><strong>${esc(e.start||"—")}</strong></span><span><small>SESSION END</small><strong>${esc(e.end||"—")}</strong></span></div><p>${esc([e.instructor,e.trainees,e.venue,e.detail].filter(Boolean).join(" · "))}</p></article>`}
+  if(event.academy){const e=event.academy;return `<article class="cv-tl-card cv-tl-ground-card"><div class="cv-tl-ground-head"><span class="cv-tl-icon cv-tl-icon-ground">▣</span><div><strong>${esc(e.subject)}</strong><span>${esc(e.source)}</span></div></div><div class="cv-tl-ground-times"><span><small>REPORT</small><strong>${esc(e.report?e.report+(e.reportPreviousDay?" (−1d)":""):"—")}</strong></span><span><small>SESSION START</small><strong>${esc(e.start||"—")}</strong></span><span><small>SESSION END</small><strong>${esc(e.end||"—")}</strong></span></div><p>${esc([e.instructor,e.trainees,e.venue,e.detail].filter(Boolean).join(" · "))}</p></article>`}
   const dep=timelineClockLabel(event.departure), arr=timelineClockLabel(event.arrival);
   const label=event.category==="standby"?"Standby":event.category==="training"?"Training / Ground Duty":"Ground Duty";
   return `<article class="cv-tl-card cv-tl-ground-card">
@@ -6642,7 +6651,7 @@ function calendarTileMeta(row){
 
   const category=row._calendarCategory||calendarCategory(row);
   const item=calendarDisplayItem(row);
-  if(row._academy&&["training","simulator"].includes(category)){const e=row._academy;return {title:e.subject,route:e.venue||"",report:e.report?"Rpt "+e.report:"",departure:e.start?"Start "+e.start:"",footerLeft:category==="simulator"?"SIM":"TRG",footerRight:e.aircraft||"",icon:"▣"}}
+  if(row._academy&&["training","simulator"].includes(category)){const e=row._academy;return {title:e.subject,route:e.venue||"",report:e.report?"Rpt "+e.report+(e.reportPreviousDay?" −1d":""):"",departure:e.start?"Start "+e.start:"",footerLeft:category==="simulator"?"SIM":"TRG",footerRight:e.aircraft||"",icon:"▣"}}
 
   if(category==="continuation"){
     const arrText=String(row._arrival||row.arr||"").trim();
