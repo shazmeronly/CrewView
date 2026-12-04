@@ -37,7 +37,8 @@ function official(){
 }
 function all(){return [...new Map([...official(),...data.events].map(e=>[key(e),e])).values()]}
 function conflict(a,b){
- if(a.date!==b.date||a.source===b.source)return false;
+ if(a.date!==b.date)return false;
+ if(a.source===b.source)return a.source!=="iFlight"&&a.subject===b.subject&&key(a)!==key(b);
  if(a.subject===b.subject)return ["report","start","end"].some(k=>a[k]&&b[k]&&a[k]!==b[k]);
  if([a.subject,b.subject].some(x=>x==="OFF"||x==="PUBLIC HOLIDAY"))return true;
  // Different activities from separate sources on one date require review, not silent replacement.
@@ -69,10 +70,10 @@ function renderDraft(){
 }
 function parseText(raw,source){
  const lines=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
- const out=[];let currentDate="",pending=null,month=$("cv-training-month").value;
+ const out=[];let currentDate="",pending=null,month=$("cv-training-month").value,expected="";
  const chosen=source==="auto"?(/\b(?:FBS|FFS)\s*\d\b|SIM START|SIMULATOR ROSTER/i.test(raw)?"Academy simulator":"Academy ground"):source;
  if(chosen==="Academy ground"){
-  let previous="";
+  
   for(const line of lines){
    const m=line.match(/^\s*(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[- ](?:20\d{2}))/i);
    if(!m)continue;
@@ -84,16 +85,18 @@ function parseText(raw,source){
   }
  }else{
   for(const line of lines){
-   const d=dateISO(line);if(d){currentDate=d;pending=null}
+   const d=dateISO(line);if(d){currentDate=d;pending=null;expected=""}
    const sim=line.match(/\b(FBS|FFS|RHS|EDTO|LVO)\s*[-#]?\s*(\d+)\b/i);
-   if(sim){const day=line.match(/^\s*(\d{1,2})\s+(?:B737|FBS|FFS)/i);
+   if(sim){expected="";const day=line.match(/^\s*(\d{1,2})\s+(?:B737|FBS|FFS)/i);
     pending={date:day?dateISO(month+"-"+day[1].padStart(2,"0")):currentDate,subject:subject(sim[0]),source:chosen,report:"",start:"",end:"",detail:""};out.push(pending);
    }
    if(pending){
     const t=times(line.replace(/\b20\d{2}\b/g,""));
-    if(/REPORT/i.test(line)&&t.length)pending.report=t[0];
-    else if(/SIM START/i.test(line)&&t.length)pending.start=t[0];
-    else if(/SIM END/i.test(line)&&t.length)pending.end=t[t.length-1];
+    if(/REPORT/i.test(line)){if(t.length)pending.report=t[0];else expected="report"}
+    else if(/SIM START/i.test(line)&&/SIM END/i.test(line)){if(t.length>=2){pending.start=t[0];pending.end=t[1]}else expected="both"}
+    else if(/SIM START/i.test(line)){if(t.length)pending.start=t[0];else expected="start"}
+    else if(/SIM END/i.test(line)){if(t.length)pending.end=t[t.length-1];else expected="end"}
+    else if(expected&&/^\s*\d{2}:?\d{2}(?:\s+\d{2}:?\d{2})?\s*$/.test(line)){if(expected==="both"&&t.length>=2){pending.start=t[0];pending.end=t[1]}else if(expected!=="both"&&t.length)pending[expected]=t[0];expected=""}
     else if(/SLOT/i.test(line)&&t.length>=2){pending.start=t[0];pending.end=t[1]}
     if(/INSTRUCTOR\s*:/i.test(line))pending.detail=line.split(/INSTRUCTOR\s*:/i)[1].trim();
    }
