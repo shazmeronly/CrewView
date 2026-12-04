@@ -8522,3 +8522,72 @@ html[data-theme="dark"] .roster-month-nav{background:#0d1722;color:#e5edf6}
 .cabin-mc-input-row{display:flex;align-items:center;gap:10px}
 .cabin-mc-input-row input{width:90px;min-width:0;padding:10px 12px;border:1px solid var(--line);background:var(--panel,#fff);color:inherit;border-radius:10px;font-size:16px;font-weight:700}
 .cabin-mc-input-row button{border:1px solid var(--line);border-radius:10px;background:var(--panel,#fff);padding:10px 12px;color:inherit;cursor:pointer;font-size:11px;font-weight:750}
+
+
+/* Premium CrewView appearance switch: gold / midnight blue, text only. */
+@media screen{
+ #themeToggle.cv-theme-switch,
+ body.calendar-mode #calendarThemeButton.cv-theme-switch,
+ #calendarThemeButton.cv-theme-switch{
+   position:relative!important;display:flex!important;align-items:center!important;
+   justify-content:space-between!important;flex:0 0 106px!important;
+   width:106px!important;min-width:106px!important;max-width:106px!important;
+   height:38px!important;min-height:38px!important;padding:3px!important;
+   gap:0!important;border:1px solid rgba(255,255,255,.30)!important;
+   border-radius:999px!important;background:#e9c171!important;
+   box-shadow:inset 0 1px 3px rgba(0,0,0,.1),0 2px 7px #0002!important;
+   overflow:hidden;isolation:isolate;cursor:pointer;touch-action:pan-y;
+   transition:background .26s ease!important;
+ }
+ html[data-theme="dark"] #themeToggle.cv-theme-switch,
+ html[data-theme="dark"] body.calendar-mode #calendarThemeButton.cv-theme-switch,
+ html[data-theme="dark"] #calendarThemeButton.cv-theme-switch{background:#25457b!important}
+ .cv-theme-switch .cv-theme-thumb{
+   position:absolute!important;top:3px;bottom:3px;left:3px;
+   width:calc(50% - 3px);border-radius:999px;background:#fff;
+   box-shadow:0 2px 6px #0003;z-index:0;transform:translateX(0);
+   transition:transform .26s cubic-bezier(.25,.8,.25,1);
+   pointer-events:none;
+ }
+ html[data-theme="dark"] .cv-theme-switch .cv-theme-thumb{transform:translateX(100%)}
+ .cv-theme-switch .cv-theme-label{
+   position:relative!important;z-index:1;flex:1 1 50%;min-width:0;
+   display:block!important;text-align:center!important;
+   font-size:10px!important;font-weight:800!important;line-height:1!important;
+   letter-spacing:.015em;color:#55431e;pointer-events:none;
+ }
+ .cv-theme-switch .cv-theme-light{color:#403a30}
+ html[data-theme="dark"] .cv-theme-switch .cv-theme-light{color:#fff}
+ html[data-theme="dark"] .cv-theme-switch .cv-theme-dark{color:#26334f}
+ .cv-theme-switch:focus-visible{outline:2px solid #4bb8ff!important;outline-offset:3px}
+ body > header .header-actions,body > header .loaded-roster-actions{flex-shrink:0}
+ body > header .header-row{align-items:center}
+ body.calendar-mode .calendar-header-actions{
+   width:106px!important;min-width:106px!important;justify-self:end!important;
+ }
+ body.calendar-mode .calendar-app-header{
+   grid-template-columns:auto minmax(0,1fr) 106px!important;
+ }
+}
+@media screen and (max-width:620px){
+ /* Give the four view tabs their own row, so the wider theme switch never overlaps. */
+ body.calendar-mode .calendar-app-header{
+   grid-template-columns:minmax(0,1fr) 106px!important;
+   grid-template-rows:auto auto!important;gap:6px!important;
+   align-items:center!important;
+ }
+ body.calendar-mode .calendar-brand{grid-column:1;grid-row:1}
+ body.calendar-mode .calendar-header-actions{grid-column:2;grid-row:1}
+ body.calendar-mode .calendar-mode-tabs{grid-column:1/-1;grid-row:2}
+ body.calendar-mode .calendar-mode-tabs button{font-size:11px!important}
+ body > header .header-row{gap:6px}
+ body > header .header-actions,body > header .loaded-roster-actions{gap:5px}
+}
+@media screen and (max-width:375px){
+ body.roster-loaded > header .crewview-brand{gap:5px!important}
+ body.roster-loaded > header .crewview-brand-mark{width:28px!important;height:28px!important;flex:0 0 28px!important}
+ body.roster-loaded > header .crewview-brand h1{font-size:16px!important}
+ body.roster-loaded > header .header-icon-btn{width:32px!important;height:34px!important;flex:0 0 32px}
+ body.roster-loaded > header #themeToggle.cv-theme-switch{width:96px!important;min-width:96px!important;max-width:96px!important;flex-basis:96px!important;height:34px!important;min-height:34px!important}
+}
+@media(prefers-reduced-motion:reduce){.cv-theme-switch,.cv-theme-thumb{transition:none!important}}
