@@ -117,16 +117,79 @@ async function pdfText(file){
  return lines.join("\n");
 }
 function loadScript(url){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=url;s.onload=resolve;s.onerror=reject;document.head.append(s)})}
+
+function calendarBlocks(canvas){
+ const {width:w,height:h}=canvas, pix=canvas.getContext("2d").getImageData(0,0,w,h).data;
+ const red=(x,y)=>{const i=(y*w+x)*4;return pix[i]>105&&pix[i]>pix[i+1]*1.65&&pix[i]>pix[i+2]*1.55&&pix[i+1]<115};
+ // Sample rows and find contiguous red cards, allowing small gaps from white text.
+ const bands=[];let band=null;
+ for(let y=0;y<h;y+=2){
+  let runs=[],start=-1,last=-1;
+  for(let x=0;x<w;x+=2)if(red(x,y)){
+   if(start<0||x-last>Math.max(12,w*.014)){if(start>=0)runs.push([start,last]);start=x}last=x;
+  }
+  if(start>=0)runs.push([start,last]);
+  runs=runs.filter(([a,b])=>b-a>w*.055);
+  if(!runs.length){if(band&&y-band.last>8){bands.push(band);band=null}continue}
+  if(!band)band={top:y,last:y,boxes:[]};
+  band.last=y;
+  for(const [a,b] of runs){let q=band.boxes.find(q=>Math.min(q.right,b)-Math.max(q.left,a)>Math.min(b-a,q.right-q.left)*.45);
+   if(!q)band.boxes.push(q={left:a,right:b,top:y,bottom:y});
+   q.left=Math.min(q.left,a);q.right=Math.max(q.right,b);q.bottom=y;
+  }
+ }
+ if(band)bands.push(band);
+ return bands.flatMap(b=>b.boxes).filter(q=>{const cw=q.right-q.left,ch=q.bottom-q.top;return cw>w*.055&&cw<w*.24&&ch>Math.max(14,h*.012)&&ch<cw*.85&&ch>cw*.12}).sort((a,b)=>a.top-b.top||a.left-b.left);
+}
+function cropCanvas(source,x,y,w,h,scale,invert=false){
+ x=Math.max(0,Math.floor(x));y=Math.max(0,Math.floor(y));w=Math.min(source.width-x,Math.ceil(w));h=Math.min(source.height-y,Math.ceil(h));
+ const c=document.createElement("canvas");c.width=Math.max(1,w*scale);c.height=Math.max(1,h*scale);
+ const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,x,y,w,h,0,0,c.width,c.height);
+ if(invert){const d=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const a=d.data[i],b=d.data[i+1],z=d.data[i+2];const v=Math.max(0,Math.min(255,255-(Math.min(b,z)-35)*1.4));d.data[i]=d.data[i+1]=d.data[i+2]=v}ctx.putImageData(d,0,0)}
+ return c;
+}
+function cardTextToRow(raw,date){
+ const clean=raw.toUpperCase().replace(/[–—]/g,"-");
+ const matches=[...clean.matchAll(/\b(FBS|FFS|EDTO|LVO|RHS)\s*[-#.]?\s*([0-9]{1,2})\b/g)];
+ const t=times(clean.replace(/\bB737[- ]?800\b/g,""));
+ const slot=clean.match(/SLOT[\s\S]*?((?:[01]\d|2[0-3])[:.]?[0-5]\d)\s*[-–—]\s*((?:[01]\d|2[0-3])[:.]?[0-5]\d)/);
+ const inst=raw.match(/INSTRUCTOR\s*[:;]?\s*([\s\S]*)/i);
+ return {date,subject:matches.length?subject(matches[matches.length-1][0]):"",source:"Academy simulator",report:"",start:slot?clock(slot[1].replace(".",":")):t[0]||"",end:slot?clock(slot[2].replace(".",":")):t[1]||"",detail:inst?inst[1].replace(/\s+/g," ").trim():""};
+}
+async function calendarImageRows(file,worker,raw){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+ const c=document.createElement("canvas"),scale=Math.min(1,2200/img.naturalWidth);c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+ const cards=calendarBlocks(c);if(!cards.length)return [];
+ const selected=$("cv-training-month").value,header=raw.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/i);
+ const month=header?dateISO("1 "+header[1]+" "+header[2]).slice(0,7):selected;
+ const out=[];
+ for(let i=0;i<cards.length;i++){
+  const q=cards[i],w=q.right-q.left+1,h=q.bottom-q.top+1;
+  message("Reading simulator card "+(i+1)+" of "+cards.length+"…");
+  await worker.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789"});
+  const dateCrop=cropCanvas(c,q.left-4,q.top-h*.43,w*.21,h*.42,4);
+  const d=(await worker.recognize(dateCrop)).data.text.trim().match(/\b(?:0?[1-9]|[12]\d|3[01])\b/);
+  await worker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:""});
+  const text=(await worker.recognize(cropCanvas(c,q.left+3,q.top+3,w-6,h-6,4,true))).data.text;
+  const row=cardTextToRow(text,d?dateISO(month+"-"+d[0].padStart(2,"0")):"");
+  // Keep partial cards editable; never fabricate missing dates, subjects or times.
+  out.push(row);
+ }
+ return out;
+ }finally{URL.revokeObjectURL(url)}
+}
+
 async function imageText(file){
  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
  const worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")message("Reading screenshot: "+Math.round(m.progress*100)+"%")}});
- try{return (await worker.recognize(file)).data.text}finally{await worker.terminate()}
+ try{const raw=(await worker.recognize(file)).data.text;let rows=[];if($("cv-training-source").value!=="Academy ground"){try{rows=await calendarImageRows(file,worker,raw)}catch(err){console.warn("Calendar block recognition failed",err)}}return {raw,rows}}finally{await worker.terminate()}
 }
 const style=document.createElement("style");style.textContent=
 "#cv-training{box-sizing:border-box;width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;overflow-x:hidden;border:1px solid #a8b7c9;border-radius:16px;padding:16px;color:#172b45;background:#fff;overflow:auto}#cv-training::backdrop{background:#0009}[data-theme=dark] #cv-training{background:#172334;color:#eef4ff;border-color:#425670}#cv-training h2,#cv-training h3{margin:0 0 8px}#cv-training button,#cv-training input,#cv-training select,#cv-training textarea{font:inherit;color:inherit;background:transparent;border:1px solid #8294aa;border-radius:8px;padding:8px;max-width:100%;box-sizing:border-box}#cv-training button{cursor:pointer}#cv-training button:disabled{opacity:.5}#cv-training .cvt-primary{background:#0b5cab;color:white;border-color:#0b5cab}#cv-training label{display:grid;gap:4px;font-size:12px}#cv-training .cvt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#cv-training .cvt-fields input{width:100%;min-width:0}#cv-training .cvt-edit,#cv-training .cvt-day{border:1px solid #8294aa66;border-radius:10px;padding:10px;margin:8px 0}#cv-training .cvt-edit-head,#cv-training .cvt-top{display:flex;align-items:center;justify-content:space-between;gap:8px}#cv-training .cvt-row{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 0;border-bottom:1px solid #8294aa44}#cv-training .cvt-row small{grid-column:1/-1}#cv-training .cvt-row span{font-size:11px;color:#6281a1}#cv-training em{font-size:11px;font-style:normal;color:#b76c00}#cv-training p{font-size:13px;margin:8px 0}#cv-training .cvt-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#cv-training summary{cursor:pointer;font-weight:bold}#cv-training-preview{max-width:100%;max-height:300px;object-fit:contain}#cv-training-status{min-height:18px}#cv-training textarea{width:100%;min-height:80px}#cv-training small{font-size:12px}#cv-training .cvt-upload{display:grid;gap:8px;margin:12px 0}#cv-training .cvt-upload-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}#cv-training .cvt-upload-buttons button{min-height:48px;font-size:16px;font-weight:600;white-space:normal}#cv-training input:not([type=file]),#cv-training textarea,#cv-training select{min-width:0;font-size:16px}#cv-training label{min-width:0}#cv-training [hidden]{display:none!important}";
 document.head.append(style);
 const dialog=document.createElement("dialog");dialog.id="cv-training";
-dialog.innerHTML='<div class="cvt-top"><div><small>CREWVIEW • BETA</small><h2>Training Mode</h2></div><button id="cv-training-close" type="button">Close</button></div><label>Training month<input id="cv-training-month" type="month"></label><p id="cv-training-warning"></p><details open><summary>Import Academy roster</summary><p>Upload a PDF or screenshot, or paste roster text. Extracted entries are drafts; review every date, subject and time before saving. Screenshots are read in your browser; OCR downloads its engine and language data on first use. Calendar grids may need manual entry.</p><label>Roster type<select id="cv-training-source"><option value="auto">Auto-detect</option><option>Academy ground</option><option>Academy simulator</option></select></label><div class="cvt-upload"><b>Upload roster</b><div class="cvt-upload-buttons"><button class="cvt-primary" id="cv-training-photo-btn" type="button">📷 Upload Photo</button><button id="cv-training-pdf-btn" type="button">📄 Upload PDF</button></div><input id="cv-training-photo" type="file" accept="image/*" hidden><input id="cv-training-file" type="file" accept="application/pdf,.pdf" hidden><small id="cv-training-filename">Choose a screenshot from Photos or a PDF from Files.</small></div><img id="cv-training-preview" alt="Uploaded roster preview" hidden><label>Extracted / pasted text<textarea id="cv-training-text" placeholder="Paste Academy roster text here"></textarea></label><div class="cvt-actions"><button id="cv-training-parse" type="button">Extract entries</button><button id="cv-training-add" type="button">+ Manual entry</button></div><p id="cv-training-status" role="status"></p><div id="cv-training-draft"></div><button class="cvt-primary" id="cv-training-commit" type="button" disabled>Save reviewed entries</button></details><p id="cv-training-summary"></p><div id="cv-training-list"></div><details><summary>Manage Academy imports</summary><p>Remove Academy entries for selected month only. iFlight data will remain unchanged.</p><button id="cv-training-clear" type="button">Clear Academy month</button></details>';
+dialog.innerHTML='<div class="cvt-top"><div><small>CREWVIEW • BETA</small><h2>Training Mode</h2></div><button id="cv-training-close" type="button">Close</button></div><label>Training month<input id="cv-training-month" type="month"></label><p id="cv-training-warning"></p><details open><summary>Import Academy roster</summary><p>Upload a PDF or screenshot, or paste roster text. Extracted entries are drafts; review every date, subject and time before saving. Screenshots are read in your browser; OCR downloads its engine and language data on first use. Calendar cards are read separately when possible; incomplete entries must be corrected before saving.</p><label>Roster type<select id="cv-training-source"><option value="auto">Auto-detect</option><option>Academy ground</option><option>Academy simulator</option></select></label><div class="cvt-upload"><b>Upload roster</b><div class="cvt-upload-buttons"><button class="cvt-primary" id="cv-training-photo-btn" type="button">📷 Upload Photo</button><button id="cv-training-pdf-btn" type="button">📄 Upload PDF</button></div><input id="cv-training-photo" type="file" accept="image/*" hidden><input id="cv-training-file" type="file" accept="application/pdf,.pdf" hidden><small id="cv-training-filename">Choose a screenshot from Photos or a PDF from Files.</small></div><img id="cv-training-preview" alt="Uploaded roster preview" hidden><label>Extracted / pasted text<textarea id="cv-training-text" placeholder="Paste Academy roster text here"></textarea></label><div class="cvt-actions"><button id="cv-training-parse" type="button">Extract entries</button><button id="cv-training-add" type="button">+ Manual entry</button></div><p id="cv-training-status" role="status"></p><div id="cv-training-draft"></div><button class="cvt-primary" id="cv-training-commit" type="button" disabled>Confirm &amp; save to Training roster</button></details><p id="cv-training-summary"></p><div id="cv-training-list"></div><details><summary>Manage Academy imports</summary><p>Remove Academy entries for selected month only. iFlight data will remain unchanged.</p><button id="cv-training-clear" type="button">Clear Academy month</button></details>';
 document.body.append(dialog);
 const month=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kuala_Lumpur",year:"numeric",month:"2-digit"}).formatToParts(new Date());
 $("cv-training-month").value=month.find(p=>p.type==="year").value+"-"+month.find(p=>p.type==="month").value;
@@ -134,7 +197,7 @@ $("cv-training-open").onclick=()=>{render();dialog.showModal()};
 $("cv-training-close").onclick=()=>dialog.close();
 $("cv-training-month").onchange=render;
 $("cv-training-add").onclick=()=>addDraft({date:$("cv-training-month").value+"-01"});
-$("cv-training-parse").onclick=()=>{const source=$("cv-training-source").value;const rows=parseText($("cv-training-text").value,source);draft.push(...rows);renderDraft();message(rows.length?"Extracted "+rows.length+" draft entries. Verify against the original, especially merged cells and calendar dates.":"No entries recognized. Add manually using the source preview.")};
+$("cv-training-parse").onclick=()=>{const source=$("cv-training-source").value;const rows=parseText($("cv-training-text").value,source);draft.push(...rows.filter(e=>!draft.some(x=>key(normalized(x))===key(normalized(e)))));renderDraft();message(rows.length?"Extracted "+rows.length+" draft entries. Verify against the original, especially merged cells and calendar dates.":"No entries recognized. Add manually using the source preview.")};
 $("cv-training-photo-btn").onclick=()=>$("cv-training-photo").click();
 $("cv-training-pdf-btn").onclick=()=>$("cv-training-file").click();
 async function handleUpload(e){
@@ -144,7 +207,10 @@ async function handleUpload(e){
  $("cv-training-filename").textContent=file.name||"Selected roster";
  $("cv-training-text").value="";
  e.target.disabled=true;$("cv-training-parse").disabled=true;$("cv-training-photo-btn").disabled=true;$("cv-training-pdf-btn").disabled=true;
- try{message("Reading roster…");$("cv-training-text").value=image?await imageText(file):await pdfText(file);message("Text ready. Select Extract entries and review. If nothing was read, enter manually.")}
+ try{message("Reading roster…");const result=image?await imageText(file):{raw:await pdfText(file),rows:[]};$("cv-training-text").value=result.raw;
+ const rows=result.rows.length?result.rows:parseText(result.raw,$("cv-training-source").value);
+ draft.push(...rows);renderDraft();message(rows.length?"Found "+rows.length+" draft entries. Check all dates, activities and times, then save.":"No entries recognized. Try a cropped list-view screenshot, paste text, or add manually.");
+ if(rows.length)$("cv-training-draft").scrollIntoView({block:"nearest",behavior:"smooth"});}
  catch(err){message("Could not read file automatically. Use manual entry or paste text. "+String(err.message||err))}
  finally{e.target.disabled=false;$("cv-training-parse").disabled=false;$("cv-training-photo-btn").disabled=false;$("cv-training-pdf-btn").disabled=false;e.target.value=""}
 }
@@ -160,7 +226,7 @@ $("cv-training-commit").onclick=()=>{
  for(const e of rows){const idx=combined.findIndex(x=>key(x)===key(e));if(idx>=0)combined[idx]=e;else combined.push(e)}
  const old=data.events;data.events=combined;
  if(!save()){data.events=old;return}
- draft=[];renderDraft();render();message("Saved reviewed entries locally. Original iFlight roster unchanged.");
+ draft=[];renderDraft();render();message("Saved to the combined Training roster below. Original iFlight roster unchanged.");
 };
 $("cv-training-list").addEventListener("change",e=>{const date=e.target.dataset.choice;if(!date)return;const signature=all().filter(x=>x.date===date).map(key).sort().join(";");if(e.target.value)data.choices[date]={key:e.target.value,signature};else delete data.choices[date];save();render()});
 $("cv-training-clear").onclick=()=>{const month=$("cv-training-month").value;if(!month||!confirm("Clear Academy entries for "+month+"?"))return;data.events=data.events.filter(e=>!e.date.startsWith(month));for(const d of Object.keys(data.choices))if(d.startsWith(month))delete data.choices[d];save();render()};
