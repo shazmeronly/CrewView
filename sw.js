@@ -1,11 +1,12 @@
-const CACHE = "crewview-v200";
+const CACHE = "crewview-training-beta-v14";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=192",
-  "./app.js?v=200",
+  "./style.css?v=193",
+  "./app.js?v=206",
+  "./training-mode.js?v=14",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
@@ -61,7 +62,7 @@ self.addEventListener("fetch", event => {
   event.respondWith((async()=>{
     const url=new URL(event.request.url);
     const sameOrigin=url.origin===self.location.origin;
-    const coreAsset=sameOrigin && /\/(?:app\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
+    const coreAsset=sameOrigin && /\/(?:app\.js|training-mode\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
 
     // Code and CSS are network-first. This prevents a newly fetched index.html
     // from being paired with an older cached app.js/style.css after deployment.

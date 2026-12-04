@@ -125,7 +125,7 @@ function readLegacyRosterSnapshot(){
 
 function persistRosterLibrary(library){
   try{
-    localStorage.setItem(ROSTER_LIBRARY_KEY,JSON.stringify(library));
+    localStorage.setItem(ROSTER_LIBRARY_KEY,JSON.stringify({...library,rosters:Object.fromEntries(Object.entries(library.rosters||{}).filter(([,v])=>!v._academyOnly))}));
     return true;
   }catch(error){
     console.warn("CrewView could not save the roster library locally",error);
@@ -160,7 +160,7 @@ function loadRosterLibrary(){
     }
   }
 
-  return library;
+  return academyVirtualMonths(library);
 }
 
 function savedRosterKeys(library=loadRosterLibrary()){
@@ -171,7 +171,7 @@ function savedRosterKeys(library=loadRosterLibrary()){
 
 function mirrorLegacyRoster(snapshot){
   try{
-    if(snapshot) localStorage.setItem(ROSTER_CACHE_KEY,JSON.stringify(snapshot));
+    if(snapshot&&!snapshot._academyOnly) localStorage.setItem(ROSTER_CACHE_KEY,JSON.stringify(snapshot));
     else localStorage.removeItem(ROSTER_CACHE_KEY);
   }catch(_error){}
 }
@@ -382,6 +382,100 @@ function applyOnePageFit(){
   });
 }
 
+
+function academyReportDefault(e){
+ if(e.source!=="Academy simulator")return e;
+ const m=String(e.start||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);if(!m)return e;
+ const minutes=Number(m[1])*60+Number(m[2])-60,v=(minutes+1440)%1440;
+ const calculated=!e.report||e.reportCalculated;
+ const report=calculated?String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0"):e.report;
+ return {...e,report,reportCalculated:!!calculated,reportPreviousDay:report>e.start};
+}
+function academyStore(){
+ try{const x=JSON.parse(localStorage.getItem("crewview-training-v1")||"{}");return {events:Array.isArray(x.events)?x.events.map(academyReportDefault):[],choices:x.choices||{}}}catch{return {events:[],choices:{}}}
+}
+function academySubject(v){
+ const t=String(v||"").trim().toUpperCase().replace(/\s+/g," ");
+ if(/738HSEPZ|^SEP$/.test(t))return "SEP";
+ if(/738HAVSZ|^AVSEC$/.test(t))return "AVSEC";
+ if(/^(?:D|DO\d?|OFF(?: DAY)?)$/.test(t))return "OFF";
+ if(t==="PH")return "PUBLIC HOLIDAY";
+ return t;
+}
+function academyDate(v){const d=parseRosterDate(String(v||""));return d?calendarDateKeyFromDate(d):""}
+function academyKey(e){return [e.source,e.date,e.subject,e.report,e.start,e.end].join("|")}
+function academyEntriesForMonth(key){return academyStore().events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&e.date.startsWith(key+"-")&&["Academy ground","Academy simulator"].includes(e.source)&&e.subject)}
+function academyVirtualMonths(library){
+ for(const month of [...new Set(academyStore().events.map(e=>String(e.date||"").slice(0,7)))].filter(k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k))){
+  if(library.rosters[month])continue;
+  const [y,m]=month.split("-").map(Number),start=new Date(y,m-1,1),end=new Date(y,m,0);
+  const previous=Object.values(library.rosters).filter(x=>!x._academyOnly).sort((a,b)=>Number(b.savedAt||0)-Number(a.savedAt||0))[0];
+  library.rosters[month]={_academyOnly:true,version:2,monthKey:month,rows:fillEveryDay([{date:fmtDate(start),_syntheticCalendarRow:true}],{start,end}),officialRosterPeriod:serializeRosterPeriod({start,end,key:month}),rosterTimeBasis:"LT",profile:previous?.profile||{},rosterCrewType:previous?.rosterCrewType||"pilot"};
+ }
+ return library;
+}
+
+function academyOfficialClock(value){
+ return String(value||"").match(/\b(?:[01]\d|2[0-3]):[0-5]\d\b/)?.[0]||"";
+}
+function academyOfficialTraining(row){
+ const item=String(row.item||"").trim().toUpperCase();
+ return /^(?:738HSEPZ|738HAVSZ)$/.test(item)||["training","simulator"].includes(calendarCategory(row));
+}
+function academyOfficialDetail(row,date,metadata){
+ const name=academySubject(row.item),report=academyOfficialClock(row.dutyStart),start=academyOfficialClock(row.dep),end=academyOfficialClock(row.arr)||academyOfficialClock(row.dutyEnd);
+ return {...(metadata||{}),date,subject:name,source:"iFlight",report,start,end,reportCalculated:false,reportPreviousDay:false,official:true,academyMetadata:!!metadata,simulator:calendarCategory(row)==="simulator"||metadata?.source==="Academy simulator"};
+}
+function academyOverlay(rows){
+ if(!rows.length||rosterTimeBasis!=="LT")return rows;
+ const month=officialRosterPeriod?.key||academyDate(rows[0].date).slice(0,7);
+ const events=academyEntriesForMonth(month);if(!events.length)return rows;
+ const store=academyStore(),byDate=new Map();
+ for(const e of events){if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e)}
+ let result=rows.map(r=>({...r}));
+ for(const [date,es] of byDate){
+  const [y,m,d]=date.split("-").map(Number),display=fmtDate(new Date(y,m-1,d));
+  const original=result.filter(r=>academyDate(r._actualDate||r.date)===date&&!r._syntheticCalendarRow&&!r._overnightContinuation&&!r._layoverDay);
+  const confirmed=original.filter(r=>String(r.item||"").trim()||String(r.dutyStart||"").trim()||String(r.dutyEnd||"").trim());
+  // An explicit iFlight duty or off day is authoritative. Academy may enrich only
+  // the same dated training subject; conflicting subjects and timings never replace it.
+  if(confirmed.length){
+   result=result.filter(r=>!(academyDate(r._actualDate||r.date)===date&&r._syntheticCalendarRow));
+   for(const row of confirmed){
+    if(!academyOfficialTraining(row))continue;
+    const matches=es.filter(e=>academySubject(e.subject)===academySubject(row.item));
+    row._academy=academyOfficialDetail(row,date,matches.length===1?matches[0]:null);
+   }
+   continue;
+  }
+  // No explicit official activity: use the Academy roster to fill this date.
+  const signature=[...new Set(es.map(academyKey))].sort().join(";");
+  const choice=store.choices[date],preferred=choice?.signature===signature?choice.key:"";
+  result=result.filter(r=>!(academyDate(r._actualDate||r.date)===date&&(r._syntheticCalendarRow||original.includes(r))));
+  for(const e of es){
+   if(preferred&&preferred!==academyKey(e))continue;
+   const off=["OFF","PUBLIC HOLIDAY"].includes(e.subject);
+   result.push({date:display,day:dayName(display),_actualDate:display,_academy:e,item:e.subject==="OFF"?"D":e.subject==="PUBLIC HOLIDAY"?"PH":e.subject,dutyStart:e.report||"",dep:e.start||"",arr:e.end||"",dutyEnd:"",work:off?"":e.source==="Academy simulator"?"SIM":"TRG",block:"",duty:"",ac:e.aircraft||""});
+  }
+  if(!result.some(r=>academyDate(r._actualDate||r.date)===date))result.push({date:display,day:dayName(display),_syntheticCalendarRow:true});
+ }
+ return result.sort((a,b)=>(parseRosterDate(a._actualDate||a.date)?.getTime()||0)-(parseRosterDate(b._actualDate||b.date)?.getTime()||0));
+}
+function academyDetailHTML(row){
+ const entries=row._academy?[row._academy]:[];
+ if(!entries.length)return "";
+ return '<div class="academy-details">'+entries.map(e=>'<section style="padding:10px 0;border-bottom:1px solid #7892a455"><strong>'+esc(e.subject)+'</strong><small style="display:block"> '+esc(e.source)+(e.academyMetadata?' · matching Academy details':'')+' · local time</small>'+[["Reporting",e.report?e.report+(e.reportPreviousDay?" (previous day)":"")+(e.reportCalculated?" · calculated −1h":""):""],["Session start",e.start],["Session end",e.end],["Instructor",e.instructor],["Trainees / training partners",e.trainees],["Venue / classroom",e.venue],["Aircraft / simulator",e.aircraft],["Slot",e.slot],["Notes",e.detail]].map(([label,v])=>'<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin:6px 0"><span>'+esc(label)+'</span><b style="overflow-wrap:anywhere">'+esc(v||"Not supplied")+'</b></div>').join("")+'</section>').join("")+'<small>iFlight is authoritative for official duties and times. Academy metadata is supplemental; verify training details with the Academy.</small></div>';
+}
+function showAcademyDetails(row){
+ const panel=$("#calendarSelected"),content=panel?.querySelector(".v125-duty-content");if(!content)return;
+ let host=$("#academyDutyDetails");if(!host){host=document.createElement("section");host.id="academyDutyDetails";content.append(host)}
+ const details=academyDetailHTML(row),pure=Boolean(row._academy);
+ host.innerHTML=details;host.hidden=!details;
+ content.querySelectorAll(".v125-time-grid,.v125-meta-grid").forEach(x=>{x.hidden=pure;x.style.display=pure?"none":""});
+ const icon=content.querySelector(".v125-flight-header b");if(icon)icon.textContent=pure?"▣":"✈";
+ if(pure){$("#selectedRoute").textContent=row._academy.source;}
+}
+
 function rowHTML(r={}){
   const continuation=r._overnightContinuation ? "1" : "";
   const actualDate=esc(r._actualDate||r.date||"");
@@ -397,6 +491,7 @@ function rowHTML(r={}){
   const sectorCount=Number.isFinite(r._sectorCount) ? String(r._sectorCount) : "";
 
   return `<tr
+    data-academy="${esc(r._academy?JSON.stringify(r._academy):"")}"
     data-overnight-continuation="${continuation}"
     data-synthetic-calendar-row="${syntheticCalendarRow}"
     data-layover-day="${layoverDay}"
@@ -408,7 +503,7 @@ function rowHTML(r={}){
     data-actual-date="${actualDate}"
     data-actual-day="${actualDay}"
   >${cols.map(c=>
-    `<td contenteditable="true" data-k="${c}">${esc(r[c]??"")}</td>`
+    `<td contenteditable="${r._academy?"false":"true"}" data-k="${c}">${esc(r[c]??"")}</td>`
   ).join("")}</tr>`;
 }
 
@@ -466,8 +561,11 @@ function classifyRows(){
 
     if(tr.dataset.overnightContinuation==="1"){
       tr.classList.add("row-overnight-continuation");
+    }else if(tr.dataset.academy&&!["OFF","D","PH","PUBLIC HOLIDAY"].includes(item)){
+      tr.classList.add("row-training");
     }else if(
       item==="DSA" ||
+      /^(?:738HSEPZ|738HAVSZ)$/.test(item) ||
       item.includes("TRAIN") ||
       item.includes("SIM") ||
       item.includes("LPC") ||
@@ -480,6 +578,7 @@ function classifyRows(){
       tr.classList.add("row-training");
     }else if(
       item==="D" ||
+      item==="PH" ||
       item==="OFF" ||
       item.startsWith("DO")
     ){
@@ -494,7 +593,7 @@ function classifyRows(){
   });
 }
 function setRows(rows){
-  const displayRows=prepareClassicDisplayRows(rows);
+  const displayRows=prepareClassicDisplayRows(academyOverlay(rows));
   tbody.innerHTML=displayRows.map(rowHTML).join("");
   applyOperationalOverlayToClassic();
   classifyRows();
@@ -521,6 +620,7 @@ function getRows(){
     row._actualDate=tr.dataset.actualDate||row.date||"";
     row._actualDay=tr.dataset.actualDay||row.day||dayName(row.date);
 
+    try{if(tr.dataset.academy)row._academy=JSON.parse(tr.dataset.academy)}catch(_e){}
     row._overnightContinuation=tr.dataset.overnightContinuation==="1";
     row._syntheticCalendarRow=
       tr.dataset.syntheticCalendarRow==="1";
@@ -950,6 +1050,7 @@ function updateRosterSourceNote(){
     )
   );
 
+  if(academyEntriesForMonth(officialRosterPeriod?.key||"").length){note.textContent=rosterTimeBasis!=="LT"?"Academy entries are not merged with UTC or station-local iFlight rosters yet. Use a local-time roster.":"iFlight takes priority for official duties and times. Academy entries fill unassigned dates and supplement matching training duties. Official flight/duty totals remain from iFlight.";return;}
   note.textContent=
     "Roster Block Hours and Roster Duty Hours come from the uploaded PDF. " +
     "Live iFlight Actual Roster totals can differ after operational updates.";
@@ -2899,7 +3000,8 @@ function rosterScheduledUtcMs(dateText,timeText,airport=""){
 }
 
 function dutyDateTime(row){
-  const sourceDate=sourceRosterDate(row);
+  let sourceDate=sourceRosterDate(row);
+  if(row?._academy?.reportPreviousDay){const d=parseRosterDate(sourceDate);if(d){d.setDate(d.getDate()-1);sourceDate=fmtDate(d)}}
   if(!sourceDate || !row?.dutyStart) return null;
   const dep=(parseStationClock(row.dep)||{}).station || baseAirportCode();
   const ms=rosterScheduledUtcMs(sourceDate,row.dutyStart,dep);
@@ -4452,6 +4554,10 @@ function openDutyDetails(){
   if(!activeNextDuty) return;
 
   const row=activeNextDuty;
+  const nextSheet=$("#dutyDetailSheet"),nextGrid=nextSheet?.querySelector(".duty-detail-grid");
+  let academyHost=$("#nextAcademyDetails");if(!academyHost&&nextSheet){academyHost=document.createElement("section");academyHost.id="nextAcademyDetails";nextSheet.insertBefore(academyHost,nextSheet.querySelector(".duty-detail-note"))}
+  if(academyHost){academyHost.innerHTML=academyDetailHTML(row);academyHost.hidden=!academyHost.innerHTML;}
+  if(nextGrid){nextGrid.hidden=Boolean(row._academy);nextGrid.style.display=row._academy?"none":""}
   const departure=row.dep||"";
   const arrival=row._arrival||row.arr||"";
   const depAirport=String(departure).trim().split(/\s+/)[0]||"";
@@ -4935,6 +5041,7 @@ function detectRosterType(text){
   return "cabin";
 }
 
+window.crewViewImportOfficialPDF=async file=>{await parsePDF(file);};
 async function parsePDF(file){
   status.textContent="Reading PDF…";
   officialFH=null;
@@ -6142,7 +6249,7 @@ function timelineGroundEventRows(){
     if(!item || /^MH\d+/.test(item)) return false;
     const category=calendarCategory(row);
     if(["off","continuation"].includes(category)) return false;
-    return Boolean(String(row?.dutyStart||"").trim());
+    return Boolean(row._academy||String(row?.dutyStart||"").trim());
   });
 }
 
@@ -6209,7 +6316,7 @@ function timelineEvents(){
       arrival:String(row.arr||"—"),
       dutyEnd:String(row.dutyEnd||"—"),
       dutyMinutes:toMinutes(row.duty),
-      work:String(row.work||"")
+      work:String(row.work||""),academy:row._academy||null
     });
   });
 
@@ -6358,6 +6465,7 @@ function timelineLayoverCard(event){
 }
 
 function timelineGroundCard(event){
+  if(event.academy){const e=event.academy;return `<article class="cv-tl-card cv-tl-ground-card"><div class="cv-tl-ground-head"><span class="cv-tl-icon cv-tl-icon-ground">▣</span><div><strong>${esc(e.subject)}</strong><span>${esc(e.source)}</span></div></div><div class="cv-tl-ground-times"><span><small>REPORT</small><strong>${esc(e.report?e.report+(e.reportPreviousDay?" (−1d)":""):"—")}</strong></span><span><small>SESSION START</small><strong>${esc(e.start||"—")}</strong></span><span><small>SESSION END</small><strong>${esc(e.end||"—")}</strong></span></div><p>${esc([e.instructor,e.trainees,e.venue,e.detail].filter(Boolean).join(" · "))}</p></article>`}
   const dep=timelineClockLabel(event.departure), arr=timelineClockLabel(event.arrival);
   const label=event.category==="standby"?"Standby":event.category==="training"?"Training / Ground Duty":"Ground Duty";
   return `<article class="cv-tl-card cv-tl-ground-card">
@@ -6452,6 +6560,7 @@ const shortMonthFormatter=new Intl.DateTimeFormat("en-US",{month:"long",year:"nu
 
 function calendarCategory(row){
   if(row?._overnightContinuation) return "continuation";
+  if(row?._academy){if(row._academy.subject==="OFF")return "off";if(row._academy.subject==="PUBLIC HOLIDAY")return "leave";return row._academy.source==="Academy simulator"||row._academy.simulator?"simulator":"training"}
 
   const item=String(row?.item||"").trim().toUpperCase();
   const work=String(row?.work||"").trim().toUpperCase();
@@ -6466,6 +6575,7 @@ function calendarCategory(row){
   if(item.includes("SIM")) return "simulator";
   if(
     item==="DSA"||
+    /^(?:738HSEPZ|738HAVSZ)$/.test(item)||
     item.includes("TRAIN")||
     item.includes("LPC")||
     item.includes("OPC")||
@@ -6562,6 +6672,7 @@ function calendarTileMeta(row){
 
   const category=row._calendarCategory||calendarCategory(row);
   const item=calendarDisplayItem(row);
+  if(row._academy&&["training","simulator"].includes(category)){const e=row._academy;return {title:e.subject,route:e.venue||"",report:e.report?"Rpt "+e.report+(e.reportPreviousDay?" −1d":""):"",departure:e.start?"Start "+e.start:"",footerLeft:category==="simulator"?"SIM":"TRG",footerRight:e.aircraft||"",icon:"▣"}}
 
   if(category==="continuation"){
     const arrText=String(row._arrival||row.arr||"").trim();
@@ -7036,7 +7147,8 @@ function selectCalendarDuty(row,{openOverlay=true}={}){
   $("#selectedBlock").textContent=row._totalBlock||row.block||"—";
   $("#selectedDuty").textContent=row._totalDuty||row.duty||"—";
   $("#selectedWork").textContent=row.work||"—";
-  const layover=layoverForDuty(row);
+  showAcademyDetails(row);
+  const layover=row._academy?null:layoverForDuty(row);
   $("#selectedLayoverPanel")?.classList.toggle("hidden",!layover);
   if(layover){
     $("#selectedLayoverStation").textContent=`${layover.airport} · ${layover.region}`;
@@ -7507,8 +7619,8 @@ $("#pdfInput").addEventListener("change",async e=>{
   }
 });
 $("#loadAnotherBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
-$("#replaceRosterBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
-$("#rosterAddBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
+$("#replaceRosterBtn")?.addEventListener("click",()=>$("#cv-training-open")?.click());
+$("#rosterAddBtn")?.addEventListener("click",()=>$("#cv-training-open")?.click());
 $("#rosterMonthSelect")?.addEventListener("change",event=>switchSavedRoster(event.currentTarget.value));
 $("#rosterMonthPrev")?.addEventListener("click",()=>moveSavedRoster(-1));
 $("#rosterMonthNext")?.addEventListener("click",()=>moveSavedRoster(1));
@@ -7664,6 +7776,8 @@ function restoreCachedRoster(){
 // iOS may terminate a suspended Safari/PWA process. Restore the parsed roster
 // from local storage whenever a fresh page process starts.
 requestAnimationFrame(()=>restoreCachedRoster());
+window.addEventListener("crewview-training-updated",event=>{const month=event.detail?.month;if(month){if(!switchSavedRoster(month)){const snap=loadRosterSnapshot();if(snap)applyRosterSnapshot(snap);else if(document.body.classList.contains("roster-loaded"))$("#clearBtn")?.click()}}});
+tbody.addEventListener("click",event=>{const tr=event.target.closest("tr[data-academy]");if(!tr?.dataset.academy)return;const row=getRows()[tr.sectionRowIndex];if(!row)return;switchRosterView("calendar");requestAnimationFrame(()=>requestAnimationFrame(()=>{selectCalendarDuty({...row,_calendarCategory:calendarCategory(row)},{openOverlay:true})}))});
 
 
 function cvPdfText(value,fallback="—"){

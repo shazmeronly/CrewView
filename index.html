@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CrewView">
-<link rel="stylesheet" href="style.css?v=192">
+<link rel="stylesheet" href="style.css?v=193">
 </head>
 <body>
 <div class="crewview-splash" id="crewViewSplash" aria-hidden="true">
@@ -39,6 +39,7 @@
           <span aria-hidden="true">×</span>
         </button>
       </div>
+      <button id="cv-training-open" class="theme-toggle" type="button" aria-label="Import training and roster files">Import</button>
       <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch appearance">
         <span id="themeIcon">🌙</span>
         <span id="themeText">Dark</span>
@@ -68,7 +69,7 @@
     <div style="font-size:36px">📄</div>
     <strong>Upload Roster</strong>
     <p class="help compact-help">The file is processed inside your browser. It is not uploaded anywhere.</p>
-    <label class="btn primary" for="pdfInput">Add Roster</label>
+    <button class="btn primary" type="button" id="cv-main-import">Add Roster / Photos</button><label class="btn secondary" for="pdfInput">iFlight PDF only</label>
     <input id="pdfInput" type="file" accept="application/pdf,.pdf" multiple>
   </div>
   <div class="actions clean-actions">
@@ -798,7 +799,8 @@ if("serviceWorker" in navigator){
 })();
 </script>
 
-<script type="module" src="app.js?v=200"></script>
+<script type="module" src="app.js?v=206"></script>
+<script defer src="training-mode.js?v=14"></script>
 
   <div id="validationToast" class="validation-toast hidden" role="status" aria-live="polite">
     <span class="validation-toast-icon">✓</span>
