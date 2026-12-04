@@ -1,12 +1,12 @@
-const CACHE = "crewview-training-beta-v12";
+const CACHE = "crewview-training-beta-v13";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css?v=193",
-  "./app.js?v=205",
-  "./training-mode.js?v=11",
+  "./app.js?v=206",
+  "./training-mode.js?v=13",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
