@@ -214,7 +214,7 @@ $("cv-training-open").onclick=()=>{render();dialog.showModal()};
 $("cv-training-close").onclick=()=>dialog.close();
 $("cv-training-month").onchange=render;
 $("cv-training-add").onclick=()=>addDraft({date:$("cv-training-month").value+"-01"});
-$("cv-training-parse").onclick=()=>{const source=$("cv-training-source").value;const rows=parseText($("cv-training-text").value,source);draft.push(...rows.filter(e=>!draft.some(x=>key(normalized(x))===key(normalized(e)))));renderDraft();message(rows.length?"Extracted "+rows.length+" draft entries. Verify against the original, especially merged cells and calendar dates.":"No entries recognized. Add manually using the source preview.")};
+$("cv-training-parse").onclick=()=>{const source=$("cv-training-source").value;const rows=parseText($("cv-training-text").value,source);addExtracted(rows);renderDraft();message(rows.length?"Extracted "+rows.length+" draft entries. Verify against the original, especially merged cells and calendar dates.":"No entries recognized. Add manually using the source preview.")};
 
 $("cv-training-photo-btn").onclick=()=>$("cv-training-photo").click();
 $("cv-training-pdf-btn").onclick=()=>$("cv-training-file").click();
@@ -305,6 +305,7 @@ $("cv-training-commit").onclick=()=>{
  if(busy)return;
  const rows=draft.map(normalized);
  if(rows.some(e=>!e.date||!e.subject||!["Academy ground","Academy simulator"].includes(e.source))){message("Every entry needs a valid date, activity and source.");return}
+ if(batchFiles.some(f=>f.error)&&!confirm("Some files still need attention. Save the reviewed entries only? Unread files will not be added."))return;
  const combined=[...data.events];
  // Exact repeats are deduplicated; differing same-source revisions remain visible until reviewed.
  for(const e of rows){const idx=combined.findIndex(x=>key(x)===key(e));if(idx>=0)combined[idx]=e;else combined.push(e)}
