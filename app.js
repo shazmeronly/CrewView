@@ -445,7 +445,7 @@ function showAcademyDetails(row){
  let host=$("#academyDutyDetails");if(!host){host=document.createElement("section");host.id="academyDutyDetails";content.append(host)}
  const details=academyDetailHTML(row),pure=Boolean(row._academy);
  host.innerHTML=details;host.hidden=!details;
- content.querySelectorAll(".v125-time-grid,.v125-meta-grid").forEach(x=>x.hidden=pure);
+ content.querySelectorAll(".v125-time-grid,.v125-meta-grid").forEach(x=>{x.hidden=pure;x.style.display=pure?"none":""});
  const icon=content.querySelector(".v125-flight-header b");if(icon)icon.textContent=pure?"▣":"✈";
  if(pure){$("#selectedRoute").textContent=row._academy.source;}
 }
@@ -1022,7 +1022,7 @@ function updateRosterSourceNote(){
     )
   );
 
-  if(academyEntriesForMonth(officialRosterPeriod?.key||"").length){note.textContent="Academy training is shown alongside iFlight. Official flight/duty totals remain from iFlight; imported training does not add block or payable duty hours. Check conflicts in Training.";return;}
+  if(academyEntriesForMonth(officialRosterPeriod?.key||"").length){note.textContent=rosterTimeBasis!=="LT"?"Academy entries are not merged with UTC or station-local iFlight rosters yet. Use a local-time roster.":"Academy training is shown alongside iFlight. Official flight/duty totals remain from iFlight; imported training does not add block or payable duty hours. Check conflicts in Training.";return;}
   note.textContent=
     "Roster Block Hours and Roster Duty Hours come from the uploaded PDF. " +
     "Live iFlight Actual Roster totals can differ after operational updates.";
@@ -4525,6 +4525,10 @@ function openDutyDetails(){
   if(!activeNextDuty) return;
 
   const row=activeNextDuty;
+  const nextSheet=$("#dutyDetailSheet"),nextGrid=nextSheet?.querySelector(".duty-detail-grid");
+  let academyHost=$("#nextAcademyDetails");if(!academyHost&&nextSheet){academyHost=document.createElement("section");academyHost.id="nextAcademyDetails";nextSheet.insertBefore(academyHost,nextSheet.querySelector(".duty-detail-note"))}
+  if(academyHost){academyHost.innerHTML=academyDetailHTML(row);academyHost.hidden=!academyHost.innerHTML;}
+  if(nextGrid){nextGrid.hidden=Boolean(row._academy);nextGrid.style.display=row._academy?"none":""}
   const departure=row.dep||"";
   const arrival=row._arrival||row.arr||"";
   const depAirport=String(departure).trim().split(/\s+/)[0]||"";
@@ -5008,6 +5012,7 @@ function detectRosterType(text){
   return "cabin";
 }
 
+window.crewViewImportOfficialPDF=async file=>{await parsePDF(file);};
 async function parsePDF(file){
   status.textContent="Reading PDF…";
   officialFH=null;
@@ -7584,8 +7589,8 @@ $("#pdfInput").addEventListener("change",async e=>{
   }
 });
 $("#loadAnotherBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
-$("#replaceRosterBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
-$("#rosterAddBtn")?.addEventListener("click",()=>$("#pdfInput")?.click());
+$("#replaceRosterBtn")?.addEventListener("click",()=>$("#cv-training-open")?.click());
+$("#rosterAddBtn")?.addEventListener("click",()=>$("#cv-training-open")?.click());
 $("#rosterMonthSelect")?.addEventListener("change",event=>switchSavedRoster(event.currentTarget.value));
 $("#rosterMonthPrev")?.addEventListener("click",()=>moveSavedRoster(-1));
 $("#rosterMonthNext")?.addEventListener("click",()=>moveSavedRoster(1));
