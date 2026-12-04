@@ -289,6 +289,52 @@ function groundRowsFromWords(geo,words,scale){
  }
  return rows;
 }
+
+async function repairGroundCells(canvas,geo,rows,worker){
+ const {cols,boundaries}=geo,cache=new Map();
+ function bounds(col,y){const es=boundaries[col];for(let i=0;i<es.length-1;i++)if(y>=es[i]&&y<es[i+1])return [es[i],es[i+1]];return null}
+ async function readCell(col,y,kind,lastCol=col){
+  const limits=bounds(col,y);if(!limits)return "";
+  const [a,b]=limits,key=[col,lastCol,a,b,kind].join("|");if(cache.has(key))return cache.get(key);
+  const x0=cols[col]+3,x1=cols[lastCol+1]-3,y0=a+3,y1=b-3;
+  if(x1<=x0||y1<=y0)return "";
+  const scale=Math.min(5,1800/(x1-x0)),pad=18,c=document.createElement("canvas");
+  c.width=Math.ceil((x1-x0)*scale)+pad*2;c.height=Math.ceil((y1-y0)*scale)+pad*2;
+  const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(canvas,x0,y0,x1-x0,y1-y0,pad,pad,c.width-pad*2,c.height-pad*2);
+  const p=ctx.getImageData(0,0,c.width,c.height);
+  for(let i=0;i<p.data.length;i+=4){const v=Math.min(255,Math.max(0,(Math.min(p.data[i],p.data[i+1],p.data[i+2])-70)*2));p.data[i]=p.data[i+1]=p.data[i+2]=v}
+  ctx.putImageData(p,0,0);
+  await worker.setParameters({tessedit_pageseg_mode:kind==="time"||kind==="date"||kind==="subject"?"7":"6",tessedit_char_whitelist:kind==="time"?"0123456789:":""});
+  const value=(await worker.recognize(c)).data.text.trim().replace(/\s+/g," ");
+  cache.set(key,value);return value;
+ }
+ const dates=boundaries[0],out=[];
+ for(let i=0;i<rows.length;i++){
+  const e={...rows[i]},y=(dates[i]+dates[i+1])/2;
+  message("Checking ground school row "+(i+1)+" of "+rows.length+"…");
+  if(!e.date)e.date=academyDateText(await readCell(0,y,"date"));
+  if(!e.subject||(!e.report&&!e.end)){
+   const candidate=subject(await readCell(3,y,"subject"));
+   if(candidate&&!e.subject)e.subject=candidate;
+   // Days off and holidays have a single cell spanning every non-date column.
+   const sharedBounds=bounds(3,y);
+   if(sharedBounds&&!e.report&&!e.end){
+    const label=await readCell(3,y,"text",5);
+    const special=label.match(/\b(?:OFF\s*DAY|PUBLIC\s*HOLIDAY)\b/i);
+    if(special)e.subject=subject(special[0]);
+   }
+  }
+  if(["OFF","PUBLIC HOLIDAY"].includes(e.subject)){Object.assign(e,{report:"",start:"",end:"",instructor:"",venue:""});out.push(e);continue}
+  if(!e.report)e.report=clock((await readCell(1,y,"time")).replace(/\s/g,""));
+  if(!e.start)e.start=e.report;
+  if(!e.end)e.end=clock((await readCell(2,y,"time")).replace(/\s/g,""));
+  if(!e.instructor)e.instructor=await readCell(4,y,"text");
+  if(!e.venue)e.venue=await readCell(5,y,"text");
+  out.push(e);
+ }
+ return out;
+}
+
 async function groundImageRows(file,worker){
  const url=URL.createObjectURL(file),img=new Image();
  try{
@@ -317,7 +363,8 @@ async function groundImageRows(file,worker){
   await worker.setParameters({tessedit_pageseg_mode:"11",tessedit_char_whitelist:""});
   const output=(await worker.recognize(composite)).data;
   const rows=groundRowsFromWords(geo,output.words||[],scale);
-  return rows.some(e=>e.date&&e.subject)?rows:[];
+  const repaired=await repairGroundCells(c,geo,rows,worker);
+  return repaired.some(e=>e.date&&e.subject)?repaired:[];
  }finally{URL.revokeObjectURL(url)}
 }
 
