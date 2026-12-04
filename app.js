@@ -414,40 +414,57 @@ function academyVirtualMonths(library){
  }
  return library;
 }
+
+function academyOfficialClock(value){
+ return String(value||"").match(/\b(?:[01]\d|2[0-3]):[0-5]\d\b/)?.[0]||"";
+}
+function academyOfficialTraining(row){
+ const item=String(row.item||"").trim().toUpperCase();
+ return /^(?:738HSEPZ|738HAVSZ)$/.test(item)||["training","simulator"].includes(calendarCategory(row));
+}
+function academyOfficialDetail(row,date,metadata){
+ const name=academySubject(row.item),report=academyOfficialClock(row.dutyStart),start=academyOfficialClock(row.dep),end=academyOfficialClock(row.arr)||academyOfficialClock(row.dutyEnd);
+ return {...(metadata||{}),date,subject:name,source:"iFlight",report,start,end,reportCalculated:false,reportPreviousDay:false,official:true,academyMetadata:!!metadata,simulator:calendarCategory(row)==="simulator"||metadata?.source==="Academy simulator"};
+}
 function academyOverlay(rows){
  if(!rows.length||rosterTimeBasis!=="LT")return rows;
  const month=officialRosterPeriod?.key||academyDate(rows[0].date).slice(0,7);
  const events=academyEntriesForMonth(month);if(!events.length)return rows;
- const byDate=new Map();for(const e of events){if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e)}
+ const store=academyStore(),byDate=new Map();
+ for(const e of events){if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e)}
  let result=rows.map(r=>({...r}));
  for(const [date,es] of byDate){
   const [y,m,d]=date.split("-").map(Number),display=fmtDate(new Date(y,m-1,d));
-  const original=result.filter(r=>academyDate(r._actualDate||r.date)===date&&!r._syntheticCalendarRow&&!r._overnightContinuation);
-  const official=original.map(r=>({source:"iFlight",date,subject:academySubject(r.item),report:r.dutyStart||"",start:"",end:r.dutyEnd||""})).filter(e=>e.subject);
-  const signature=[...new Set([...official,...es].map(academyKey))].sort().join(";");
-  const choice=academyStore().choices[date],preferred=choice?.signature===signature?choice.key:"";
-  result=result.filter(r=>!(academyDate(r._actualDate||r.date)===date&&r._syntheticCalendarRow));
+  const original=result.filter(r=>academyDate(r._actualDate||r.date)===date&&!r._syntheticCalendarRow&&!r._overnightContinuation&&!r._layoverDay);
+  const confirmed=original.filter(r=>String(r.item||"").trim()||String(r.dutyStart||"").trim()||String(r.dutyEnd||"").trim());
+  // An explicit iFlight duty or off day is authoritative. Academy may enrich only
+  // the same dated training subject; conflicting subjects and timings never replace it.
+  if(confirmed.length){
+   result=result.filter(r=>!(academyDate(r._actualDate||r.date)===date&&r._syntheticCalendarRow));
+   for(const row of confirmed){
+    if(!academyOfficialTraining(row))continue;
+    const matches=es.filter(e=>academySubject(e.subject)===academySubject(row.item));
+    row._academy=academyOfficialDetail(row,date,matches.length===1?matches[0]:null);
+   }
+   continue;
+  }
+  // No explicit official activity: use the Academy roster to fill this date.
+  const signature=[...new Set(es.map(academyKey))].sort().join(";");
+  const choice=store.choices[date],preferred=choice?.signature===signature?choice.key:"";
+  result=result.filter(r=>!(academyDate(r._actualDate||r.date)===date&&(r._syntheticCalendarRow||original.includes(r))));
   for(const e of es){
    if(preferred&&preferred!==academyKey(e))continue;
    const off=["OFF","PUBLIC HOLIDAY"].includes(e.subject);
-   const matching=original.find(r=>academySubject(r.item)===e.subject);
-   if(matching&&!preferred){
-    const compatible=(!e.report||!matching.dutyStart||e.report===matching.dutyStart)&&(!e.end||!matching.dutyEnd||e.end===matching.dutyEnd);
-    if(compatible){matching._academy=e;if(e.subject==="OFF")matching.item="D";continue;}
-   }
-   // Preserve actual operational flights even where an Academy source conflicts.
-   if(preferred){result=result.filter(r=>!(original.includes(r)&&!/^MH\d+/i.test(r.item||"")&&["training","simulator","off","admin"].includes(calendarCategory(r))))}
    result.push({date:display,day:dayName(display),_actualDate:display,_academy:e,item:e.subject==="OFF"?"D":e.subject==="PUBLIC HOLIDAY"?"PH":e.subject,dutyStart:e.report||"",dep:e.start||"",arr:e.end||"",dutyEnd:"",work:off?"":e.source==="Academy simulator"?"SIM":"TRG",block:"",duty:"",ac:e.aircraft||""});
   }
-  // Do not show an empty day when a conflict choice hides all Academy rows.
   if(!result.some(r=>academyDate(r._actualDate||r.date)===date))result.push({date:display,day:dayName(display),_syntheticCalendarRow:true});
  }
  return result.sort((a,b)=>(parseRosterDate(a._actualDate||a.date)?.getTime()||0)-(parseRosterDate(b._actualDate||b.date)?.getTime()||0));
 }
 function academyDetailHTML(row){
- const date=academyDate(row._actualDate||row.date),entries=academyEntriesForMonth(date.slice(0,7)).filter(e=>e.date===date);
+ const entries=row._academy?[row._academy]:[];
  if(!entries.length)return "";
- return '<div class="academy-details">'+entries.map(e=>'<section style="padding:10px 0;border-bottom:1px solid #7892a455"><strong>'+esc(e.subject)+'</strong><small style="display:block"> '+esc(e.source)+' · local time</small>'+[["Reporting",e.report?e.report+(e.reportPreviousDay?" (previous day)":"")+(e.reportCalculated?" · calculated −1h":""):""],["Session start",e.start],["Session end",e.end],["Instructor",e.instructor],["Trainees / training partners",e.trainees],["Venue / classroom",e.venue],["Aircraft / simulator",e.aircraft],["Slot",e.slot],["Notes",e.detail]].map(([label,v])=>'<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin:6px 0"><span>'+esc(label)+'</span><b style="overflow-wrap:anywhere">'+esc(v||"Not supplied")+'</b></div>').join("")+'</section>').join("")+'<small>Academy entries are user-reviewed imports. Refer to official training roster for confirmation.</small></div>';
+ return '<div class="academy-details">'+entries.map(e=>'<section style="padding:10px 0;border-bottom:1px solid #7892a455"><strong>'+esc(e.subject)+'</strong><small style="display:block"> '+esc(e.source)+(e.academyMetadata?' · matching Academy details':'')+' · local time</small>'+[["Reporting",e.report?e.report+(e.reportPreviousDay?" (previous day)":"")+(e.reportCalculated?" · calculated −1h":""):""],["Session start",e.start],["Session end",e.end],["Instructor",e.instructor],["Trainees / training partners",e.trainees],["Venue / classroom",e.venue],["Aircraft / simulator",e.aircraft],["Slot",e.slot],["Notes",e.detail]].map(([label,v])=>'<div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin:6px 0"><span>'+esc(label)+'</span><b style="overflow-wrap:anywhere">'+esc(v||"Not supplied")+'</b></div>').join("")+'</section>').join("")+'<small>iFlight is authoritative for official duties and times. Academy metadata is supplemental; verify training details with the Academy.</small></div>';
 }
 function showAcademyDetails(row){
  const panel=$("#calendarSelected"),content=panel?.querySelector(".v125-duty-content");if(!content)return;
@@ -1033,7 +1050,7 @@ function updateRosterSourceNote(){
     )
   );
 
-  if(academyEntriesForMonth(officialRosterPeriod?.key||"").length){note.textContent=rosterTimeBasis!=="LT"?"Academy entries are not merged with UTC or station-local iFlight rosters yet. Use a local-time roster.":"Academy training is shown alongside iFlight. Official flight/duty totals remain from iFlight; imported training does not add block or payable duty hours. Check conflicts in Training.";return;}
+  if(academyEntriesForMonth(officialRosterPeriod?.key||"").length){note.textContent=rosterTimeBasis!=="LT"?"Academy entries are not merged with UTC or station-local iFlight rosters yet. Use a local-time roster.":"iFlight takes priority for official duties and times. Academy entries fill unassigned dates and supplement matching training duties. Official flight/duty totals remain from iFlight.";return;}
   note.textContent=
     "Roster Block Hours and Roster Duty Hours come from the uploaded PDF. " +
     "Live iFlight Actual Roster totals can differ after operational updates.";
@@ -6543,7 +6560,7 @@ const shortMonthFormatter=new Intl.DateTimeFormat("en-US",{month:"long",year:"nu
 
 function calendarCategory(row){
   if(row?._overnightContinuation) return "continuation";
-  if(row?._academy){if(row._academy.subject==="OFF")return "off";if(row._academy.subject==="PUBLIC HOLIDAY")return "leave";return row._academy.source==="Academy simulator"?"simulator":"training"}
+  if(row?._academy){if(row._academy.subject==="OFF")return "off";if(row._academy.subject==="PUBLIC HOLIDAY")return "leave";return row._academy.source==="Academy simulator"||row._academy.simulator?"simulator":"training"}
 
   const item=String(row?.item||"").trim().toUpperCase();
   const work=String(row?.work||"").trim().toUpperCase();
@@ -6558,6 +6575,7 @@ function calendarCategory(row){
   if(item.includes("SIM")) return "simulator";
   if(
     item==="DSA"||
+    /^(?:738HSEPZ|738HAVSZ)$/.test(item)||
     item.includes("TRAIN")||
     item.includes("LPC")||
     item.includes("OPC")||
