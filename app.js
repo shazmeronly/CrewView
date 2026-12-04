@@ -548,6 +548,7 @@ function classifyRows(){
       tr.classList.add("row-training");
     }else if(
       item==="DSA" ||
+      /^(?:738HSEPZ|738HAVSZ)$/.test(item) ||
       item.includes("TRAIN") ||
       item.includes("SIM") ||
       item.includes("LPC") ||
