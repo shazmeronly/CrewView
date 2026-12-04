@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CrewView">
-<link rel="stylesheet" href="style.css?v=193">
+<link rel="stylesheet" href="style.css?v=195">
 </head>
 <body>
 <div class="crewview-splash" id="crewViewSplash" aria-hidden="true">
@@ -40,10 +40,7 @@
         </button>
       </div>
       <button id="cv-training-open" type="button" hidden style="display:none" tabindex="-1" aria-hidden="true">Open roster importer</button>
-      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch appearance">
-        <span id="themeIcon">🌙</span>
-        <span id="themeText">Dark</span>
-      </button>
+      <button id="themeToggle" class="theme-toggle cv-theme-switch" type="button" role="switch" aria-label="Dark mode" aria-checked="false"><span class="cv-theme-thumb" aria-hidden="true"></span><span class="cv-theme-label cv-theme-light" aria-hidden="true">LIGHT</span><span class="cv-theme-label cv-theme-dark" aria-hidden="true">DARK</span></button>
     </div>
   </div>
 </header>
@@ -484,10 +481,7 @@
       </nav>
 
       <div class="calendar-header-actions">
-        <button type="button" id="calendarThemeButton" class="calendar-theme-toggle" aria-label="Switch appearance">
-          <span id="calendarThemeIcon">☀</span>
-          <span id="calendarThemeText">Light</span>
-        </button>
+        <button type="button" id="calendarThemeButton" class="calendar-theme-toggle cv-theme-switch" role="switch" aria-label="Dark mode" aria-checked="false"><span class="cv-theme-thumb" aria-hidden="true"></span><span class="cv-theme-label cv-theme-light" aria-hidden="true">LIGHT</span><span class="cv-theme-label cv-theme-dark" aria-hidden="true">DARK</span></button>
       </div>
     </header>
 
@@ -799,7 +793,7 @@ if("serviceWorker" in navigator){
 })();
 </script>
 
-<script type="module" src="app.js?v=206"></script>
+<script type="module" src="app.js?v=207"></script>
 <script defer src="training-mode.js?v=14"></script>
 
   <div id="validationToast" class="validation-toast hidden" role="status" aria-live="polite">
