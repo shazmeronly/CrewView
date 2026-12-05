@@ -1,4 +1,4 @@
-const CACHE = "crewview-smart-ftl-beta-v23";
+const CACHE = "crewview-smart-ftl-beta-v24";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
@@ -9,7 +9,7 @@ const ASSETS = [
   "./training-mode.js?v=17",
   "./smart-ftl.js?v=6",
   "./quickcalc.html",
-  "./quickcalc-native.js?v=1",
+  "./quickcalc-native.js?v=2",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
