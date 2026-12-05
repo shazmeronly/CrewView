@@ -502,7 +502,7 @@ async function processSelected(entries){
     f.raw=result.raw;
     if(f.pdf&&(f.source==="iFlight"||(/\bRoster\s*Report\b/i.test(f.raw)&&!/GROUND\s*SCHOOL|FLIGHT\s*SIMULATOR\s*ROSTER/i.test(f.raw))||(/\bFH\s*:\s*\d+:\d{2}/i.test(f.raw)&&/\bDH\s*:\s*\d+:\d{2}/i.test(f.raw)))){
      if(typeof window.crewViewImportOfficialPDF!=="function")throw Error("Official roster importer is not ready. Use normal PDF upload.");
-     await window.crewViewImportOfficialPDF(f.file);f.status="iFlight imported";continue;
+     const imported=await window.crewViewImportOfficialPDF(f.file);f.status="iFlight imported"+(imported?.month?" · "+imported.month:"");continue;
     }
     if(f.source==="iFlight")throw Error("Select an original iFlight PDF for this roster type.");
     const rows=result.rows.length?result.rows:parseText(f.raw,f.source);
@@ -519,7 +519,7 @@ async function processSelected(entries){
   $("cv-training-filename").textContent=batchFiles.length+" file(s) added. You can upload more before saving.";
   message("Batch finished: "+count+" new drafts from "+entries.length+" file(s). "+(failed?failed+" file(s) need attention. ":"")+"Check the preview, then add to CrewView.");
   if(draft.length)$("cv-training-draft").scrollIntoView({block:"nearest",behavior:"smooth"});
-  else if(entries.some(f=>f.status==="iFlight imported")&&!failed)dialog.close();
+  else if(entries.some(f=>f.status.startsWith("iFlight imported"))&&!failed)dialog.close();
  }
 }
 $("cv-training-file").onchange=handleUpload;
