@@ -350,6 +350,8 @@ function switchSavedRoster(key){
       const foundToday=scrollTimelineToToday({behavior:"auto",fallback:false});
       if(!foundToday) window.scrollTo({top:0,left:0,behavior:"auto"});
     });
+  }else if(previousView==="ftl"){
+    window.crewViewFTLRefresh?.();
   }else if(previousView==="pay"){
     document.body.classList.add("pay-mode");
     renderPayView();
@@ -6665,6 +6667,7 @@ const crewViewScrollPositions={
   classic:0,
   calendar:0,
   timeline:0,
+  ftl:0,
   pay:0
 };
 let crewViewTransitionTimer=null;
@@ -7375,8 +7378,10 @@ function setPrimaryRosterViewVisibility(view){
   const calendar=$("#calendarView");
   const timeline=$("#timelineView");
   const pay=$("#payView");
+  const ftl=$("#cv-ftl");
+  document.body.classList.toggle("ftl-mode",view==="ftl");
 
-  [[classic,"classic"],[calendar,"calendar"],[timeline,"timeline"],[pay,"pay"]].forEach(([element,name])=>{
+  [[classic,"classic"],[calendar,"calendar"],[timeline,"timeline"],[pay,"pay"],[ftl,"ftl"]].forEach(([element,name])=>{
     if(!element) return;
     const active=name===view;
     element.classList.toggle("hidden",!active);
@@ -7423,6 +7428,7 @@ function switchRosterView(view){
   const goingToCalendar=view==="calendar";
   const goingToTimeline=view==="timeline";
   const goingToPay=view==="pay";
+  const goingToFTL=view==="ftl";
 
   crewViewScrollPositions[previousView]=window.scrollY||0;
   clearTimeout(crewViewTransitionTimer);
@@ -7460,6 +7466,10 @@ function switchRosterView(view){
         const foundToday=scrollTimelineToToday({behavior:"auto",fallback:false});
         if(!foundToday) window.scrollTo({top:0,left:0,behavior:"auto"});
       });
+    }else if(goingToFTL){
+      document.body.classList.remove("calendar-mode","timeline-mode","pay-mode");
+      setPrimaryRosterViewVisibility("ftl");
+      window.crewViewFTLRefresh?.();
     }else if(goingToPay){
       setPrimaryRosterViewVisibility("pay");
       document.body.classList.remove("calendar-mode","timeline-mode");
@@ -7490,7 +7500,11 @@ function switchRosterView(view){
   });
 }
 
-document.querySelectorAll(".view-tab[data-view]").forEach(tab=>
+window.crewViewSwitchFTL=function(open){
+  clearTimeout(crewViewTransitionTimer);document.body.classList.remove("view-switching","view-switch-cover");
+  switchRosterView(open?"ftl":"classic");
+};
+document.querySelectorAll(".view-tab[data-view]:not(#cv-ftl-launch)").forEach(tab=>
   tab.addEventListener("click",()=>switchRosterView(tab.dataset.view))
 );
 
