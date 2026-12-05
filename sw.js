@@ -52,9 +52,11 @@ self.addEventListener("fetch", event => {
       try{
         const fresh=await fetch(event.request);
         const cache=await caches.open(CACHE);
-        cache.put("./index.html",fresh.clone()).catch(()=>{});
+        const entry=new URL(event.request.url).pathname.endsWith("/quickcalc.html")?"./quickcalc.html":"./index.html";
+        if(fresh.ok)cache.put(entry,fresh.clone()).catch(()=>{});
         return fresh;
       }catch(_error){
+        if(new URL(event.request.url).pathname.endsWith("/quickcalc.html"))return (await caches.match("./quickcalc.html"))||Response.error();
         return (await caches.match("./index.html")) || (await caches.match("./"));
       }
     })());
