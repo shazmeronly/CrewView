@@ -1,13 +1,13 @@
-const CACHE = "crewview-smart-ftl-beta-v20";
+const CACHE = "crewview-smart-ftl-beta-v21";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css?v=195",
-  "./app.js?v=211",
+  "./app.js?v=212",
   "./training-mode.js?v=17",
-  "./smart-ftl.js?v=3",
+  "./smart-ftl.js?v=4",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
