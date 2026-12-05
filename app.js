@@ -668,7 +668,7 @@ window.crewViewFTLContext=function(){
  const active=library.rosters?.[month],staff=String($("#staff")?.value||"").trim();
  const crew=["pilot","cabin"].includes(rosterCrewType)?rosterCrewType:"";
  if(!month||!active||!document.body.classList.contains("roster-loaded"))return null;
- const days={},duties=[],reviews=[];
+ const days={},duties=[],reviews=[],intervals=[];
  const parseDuration=v=>{const m=String(v||"").trim().match(/^(\d{1,3}):([0-5]\d)$/);return m?+m[1]*60+ +m[2]:null};
  const clock=v=>{const m=String(v||"").match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);return m?+m[1]*60+ +m[2]:null};
  const dayKey=r=>{const d=parseRosterDate(r._actualDate||r._operationalDate||r.date);return d?calendarDateKeyFromDate(d):""};
@@ -697,6 +697,8 @@ window.crewViewFTLContext=function(){
    // Academy attendance is useful but may omit debrief, and is not official duty credit.
    if(total===null&&academy&&report!==null&&arr!==null&&!isOff(first)){total=(arr-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
    if(total===null)day.incomplete=true;else day.duty+=total;
+   const station=String(first.dep||"").match(/\b([A-Z]{3})\b/i)?.[1]?.toUpperCase(),home=String(snap.profile?.base||"").toUpperCase();
+   if(total!==null&&report!==null&&snap.rosterTimeBasis==="LT"&&station===home&&home&&!standby&&(!academy||academy.official)){const start=Date.parse(d+"T00:00:00Z")+report*60000;intervals.push({start,end:start+total*60000,total,flight:isFlight,d,item:first.item});}
    if(standby){day.incomplete=true;if(k===month)reviews.push(d+" · Standby credit and callout need verification.");}
    if(academy&&!academy.official)day.incomplete=true;
    const sectorRows=rs.filter(flight),sectors=sectorRows.map(r=>parseDuration(r.block));
@@ -729,6 +731,8 @@ window.crewViewFTLContext=function(){
   }
   finish();
  }
+ intervals.sort((a,b)=>a.start-b.start);
+ for(let i=1;i<intervals.length;i++){const a=intervals[i-1],b=intervals[i];if(!b.flight||!b.d.startsWith(month))continue;const gap=(b.start-a.end)/60000;const sameOrNext=(Date.parse(b.d)-Date.parse(a.d))/86400000<=1;if(sameOrNext&&gap>=0&&gap<Math.max(720,a.total-(crew==="cabin"?60:0)))reviews.push(b.d+" · Possible standard rest shortfall: "+hhmm(gap)+" available; "+hhmm(Math.max(720,a.total-(crew==="cabin"?60:0)))+" standard minimum. Verify preceding duty and rest exceptions.");}
  return {month,crew,days,duties,reviews};
 };
 
