@@ -7078,7 +7078,9 @@ function renderCalendarView(options={}){
   const today=new Date();
   const cells=[];
 
-  for(let index=0;index<42;index++){
+  const lastDay=new Date(year,month+1,0).getDate();
+  const cellCount=Math.ceil((mondayOffset+lastDay)/7)*7;
+  for(let index=0;index<cellCount;index++){
     const d=new Date(
       start.getFullYear(),
       start.getMonth(),
@@ -7115,6 +7117,10 @@ function renderCalendarView(options={}){
 
     const category=primary?primary._calendarCategory:"empty";
     const tile=calendarTileMeta(primary);
+    // Keep the original text in the accessible label and duty detail sheet.
+    // Compact separators only in the small tile, without changing roster times.
+    const tileRoute=String(tile.route||'').replace(/\s*→\s*/g,'→');
+    const tileClock=value=>String(value||'').replace(/\(\+1\)/g,'+1');
 
     cells.push(`
       <button
@@ -7129,16 +7135,16 @@ function renderCalendarView(options={}){
         ${category==="flight" ? `
           <div class="calendar-flight-info">
             <div class="calendar-flight-number">${esc(tile.title||"")}</div>
-            <div class="calendar-flight-route">${esc(tile.route||"")}</div>
-            <div class="calendar-flight-report">${esc(tile.report||"")}</div>
-            <div class="calendar-flight-departure">${esc(tile.departure||"")}</div>
+            <div class="calendar-flight-route">${esc(tileRoute)}</div>
+            <div class="calendar-flight-report">${esc(tileClock(tile.report))}</div>
+            <div class="calendar-flight-departure">${esc(tileClock(tile.departure))}</div>
           </div>
         ` : `
           <div class="calendar-duty-info ${category}">
             <div class="calendar-duty-title">${esc(tile.title||"")}</div>
-            <div class="calendar-duty-route">${esc(tile.route||"")}</div>
-            <div class="calendar-duty-report">${esc(tile.report||"")}</div>
-            <div class="calendar-duty-departure">${esc(tile.departure||"")}</div>
+            <div class="calendar-duty-route">${esc(tileRoute)}</div>
+            <div class="calendar-duty-report">${esc(tileClock(tile.report))}</div>
+            <div class="calendar-duty-departure">${esc(tileClock(tile.departure))}</div>
           </div>
         `}
         ${(

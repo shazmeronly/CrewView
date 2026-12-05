@@ -8722,3 +8722,38 @@ html[data-theme="dark"] .roster-month-nav{background:#0d1722;color:#e5edf6}
   body.calendar-mode #calendarGrid .calendar-duty-title{font-size:9px!important}
  }
 }
+
+
+/* V27: never ellipsize route and time labels in seven-column Calendar. */
+@media screen{
+ body.calendar-mode #calendarGrid .calendar-day .calendar-flight-info>div,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-duty-info>div{
+   white-space:normal!important;overflow:visible!important;text-overflow:clip!important;
+   overflow-wrap:anywhere!important;word-break:normal!important;letter-spacing:0!important;
+   text-transform:none!important;text-indent:0!important;line-height:1.2!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-day .calendar-flight-route,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-duty-route{
+   font-size:clamp(7px,1.85vw,11px)!important;font-weight:650!important;
+   font-variant-numeric:tabular-nums;
+ }
+ body.calendar-mode #calendarGrid .calendar-day .calendar-flight-report,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-flight-departure,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-duty-report,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-duty-departure{
+   font-size:clamp(7px,1.85vw,11px)!important;font-weight:600!important;
+   font-variant-numeric:tabular-nums;
+ }
+ body.calendar-mode #calendarGrid .calendar-day .calendar-flight-number,
+ body.calendar-mode #calendarGrid .calendar-day .calendar-duty-title{
+   font-size:clamp(8px,2.1vw,13px)!important;font-weight:750!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-day{
+   padding-inline:3px!important;min-height:90px!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-flight-info,
+ body.calendar-mode #calendarGrid .calendar-duty-info{gap:3px!important}
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-day{min-height:75px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-day{min-height:108px!important}
+ @media(min-width:620px){body.calendar-mode #calendarGrid .calendar-day{padding-inline:8px!important;min-height:106px!important}}
+}
