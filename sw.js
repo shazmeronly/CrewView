@@ -1,14 +1,15 @@
-const CACHE = "crewview-smart-ftl-beta-v22";
+const CACHE = "crewview-smart-ftl-beta-v23";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css?v=195",
-  "./app.js?v=212",
+  "./app.js?v=213",
   "./training-mode.js?v=17",
-  "./smart-ftl.js?v=5",
+  "./smart-ftl.js?v=6",
   "./quickcalc.html",
+  "./quickcalc-native.js?v=1",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
@@ -66,7 +67,7 @@ self.addEventListener("fetch", event => {
   event.respondWith((async()=>{
     const url=new URL(event.request.url);
     const sameOrigin=url.origin===self.location.origin;
-    const coreAsset=sameOrigin && /\/(?:app\.js|training-mode\.js|smart-ftl\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
+    const coreAsset=sameOrigin && /\/(?:app\.js|training-mode\.js|smart-ftl\.js|quickcalc-native\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
 
     // Code and CSS are network-first. This prevents a newly fetched index.html
     // from being paired with an older cached app.js/style.css after deployment.
