@@ -1,12 +1,15 @@
-const CACHE = "crewview-training-pdf-beta-v17";
+const CACHE = "crewview-smart-ftl-beta-v24";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css?v=195",
-  "./app.js?v=208",
+  "./app.js?v=213",
   "./training-mode.js?v=17",
+  "./smart-ftl.js?v=6",
+  "./quickcalc.html",
+  "./quickcalc-native.js?v=2",
   "./airport-timezones.js",
   "./crewview-mark.svg",
   "./crewview-mark-final.png",
@@ -50,9 +53,11 @@ self.addEventListener("fetch", event => {
       try{
         const fresh=await fetch(event.request);
         const cache=await caches.open(CACHE);
-        cache.put("./index.html",fresh.clone()).catch(()=>{});
+        const entry=new URL(event.request.url).pathname.endsWith("/quickcalc.html")?"./quickcalc.html":"./index.html";
+        if(fresh.ok)cache.put(entry,fresh.clone()).catch(()=>{});
         return fresh;
       }catch(_error){
+        if(new URL(event.request.url).pathname.endsWith("/quickcalc.html"))return (await caches.match("./quickcalc.html"))||Response.error();
         return (await caches.match("./index.html")) || (await caches.match("./"));
       }
     })());
@@ -62,7 +67,7 @@ self.addEventListener("fetch", event => {
   event.respondWith((async()=>{
     const url=new URL(event.request.url);
     const sameOrigin=url.origin===self.location.origin;
-    const coreAsset=sameOrigin && /\/(?:app\.js|training-mode\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
+    const coreAsset=sameOrigin && /\/(?:app\.js|training-mode\.js|smart-ftl\.js|quickcalc-native\.js|style\.css|airport-timezones\.js)$/.test(url.pathname);
 
     // Code and CSS are network-first. This prevents a newly fetched index.html
     // from being paired with an older cached app.js/style.css after deployment.
