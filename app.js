@@ -7161,7 +7161,7 @@ function renderCalendarView(options={}){
   grid.querySelectorAll("[data-calendar-key]").forEach(button=>{
     button.addEventListener("click",()=>{
       const duties=(entries.get(button.dataset.calendarKey)||[])
-        .filter(item=>calendarFiltersEnabled.has(item._calendarCategory));
+        .filter(item=>calendarFiltersEnabled.has(item._calendarCategory==="continuation"?"flight":item._calendarCategory));
 
       const categoryPriority=[
         "flight",
