@@ -1,11 +1,11 @@
-const CACHE = "crewview-unified-calendar-beta-v25";
+const CACHE = "crewview-unified-calendar-beta-v26";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=196",
-  "./app.js?v=214",
+  "./style.css?v=197",
+  "./app.js?v=215",
   "./training-mode.js?v=17",
   "./smart-ftl.js?v=6",
   "./quickcalc.html",
