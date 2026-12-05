@@ -8664,3 +8664,61 @@ html[data-theme="dark"] .roster-month-nav{background:#0d1722;color:#e5edf6}
  body.calendar-mode .calendar-day .calendar-flight-route,body.calendar-mode .calendar-day .calendar-flight-report,body.calendar-mode .calendar-day .calendar-flight-departure{font-size:7px!important}
  }
 }
+
+
+/* V26: give every calendar tile a real content-driven layout. */
+@media screen{
+ body.calendar-mode #calendarGrid{grid-auto-rows:minmax(88px,auto)!important;align-items:stretch!important}
+ body.calendar-mode #calendarGrid .calendar-day{
+   display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;
+   position:relative!important;aspect-ratio:auto!important;height:auto!important;min-height:88px!important;max-height:none!important;
+   padding:6px 4px!important;gap:0!important;box-sizing:border-box!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-day-number{
+   position:static!important;display:block!important;align-self:flex-start!important;
+   margin:0 0 5px!important;line-height:16px!important;font-size:13px!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-plane{position:absolute!important;top:7px!important;right:4px!important;line-height:12px!important;font-size:10px!important}
+ body.calendar-mode #calendarGrid .calendar-flight-info,
+ body.calendar-mode #calendarGrid .calendar-duty-info{
+   position:static!important;display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+   margin:0!important;padding:0!important;gap:3px!important;height:auto!important;min-height:0!important;max-height:none!important;
+   width:100%!important;overflow:visible!important;transform:none!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-flight-info>div,
+ body.calendar-mode #calendarGrid .calendar-duty-info>div{
+   position:static!important;display:block!important;flex:0 0 auto!important;
+   height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;
+   line-height:1.18!important;font-size:8px!important;letter-spacing:0!important;text-shadow:none!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-flight-info>div:empty,
+ body.calendar-mode #calendarGrid .calendar-duty-info>div:empty{display:none!important}
+ body.calendar-mode #calendarGrid .calendar-flight-number,
+ body.calendar-mode #calendarGrid .calendar-duty-title{font-size:10px!important;line-height:1.2!important}
+ body.calendar-mode #calendarGrid .calendar-day-footer{position:static!important;margin:4px 0 0!important;padding:0!important;flex-shrink:0!important}
+ body.calendar-mode #calendarGrid .calendar-day.outside-hidden{visibility:hidden!important}
+ body.calendar-mode.calendar-compact #calendarGrid{grid-auto-rows:minmax(75px,auto)!important}
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-day{min-height:75px!important;padding-block:4px!important}
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-flight-info,
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-duty-info{gap:2px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid{grid-auto-rows:minmax(108px,auto)!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-day{min-height:108px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-flight-info>div,
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-duty-info>div{font-size:9px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-flight-number,
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-duty-title{font-size:11px!important}
+ @media(min-width:620px){
+  body.calendar-mode #calendarGrid .calendar-day{min-height:106px!important;padding:9px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-info>div,
+  body.calendar-mode #calendarGrid .calendar-duty-info>div{font-size:11px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-number,
+  body.calendar-mode #calendarGrid .calendar-duty-title{font-size:13px!important}
+ }
+ @media(max-width:375px){
+  body.calendar-mode #calendarGrid .calendar-day{padding-inline:3px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-info>div,
+  body.calendar-mode #calendarGrid .calendar-duty-info>div{font-size:7px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-number,
+  body.calendar-mode #calendarGrid .calendar-duty-title{font-size:9px!important}
+ }
+}
