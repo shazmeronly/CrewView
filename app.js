@@ -728,22 +728,24 @@ window.crewViewFTLContext=function(){
    if(total===null&&academy&&report!==null&&arr!==null&&!isOff(first)){total=(arr-report+1440)%1440;if(total===0)total=null;review("Training attendance may omit post-session duties")}
    if(total===null)review("Duty duration unavailable");else day.duty+=total;
    const timing=reportInstant(first);
-   if(total!==null&&timing&&!standby&&(!academy||academy.official)){const start=timing.ms;intervals.push({start,end:start+total*60000,total,flight:isFlight,d,item:first.item});}
+   if(total!==null&&timing&&!standby&&(!academy||academy.official)){const start=timing.ms;intervals.push({start,end:start+total*60000,total,flight:isFlight&&rs.some(r=>flight(r)&&String(r.work||"").trim().toUpperCase()==="OP"),positioningOnly:isFlight&&rs.filter(flight).every(r=>String(r.work||"").trim().toUpperCase()==="PS"),d,item:first.item});}
    if(standby){review("Standby credit and callout details unavailable");if(k===month)reviews.push(d+" · Standby credit and callout need verification.");}
    if(academy&&!academy.official)review("Academy timing not verified against official duty records");
    const sectorRows=rs.filter(flight),sectors=sectorRows.map(r=>parseDuration(r.block));
+   const positioningOnly=sectorRows.length>0&&sectorRows.every(r=>String(r.work||"").trim().toUpperCase()==="PS");
    for(const row of sectorRows){
     const b=parseDuration(row.block),work=String(row.work||"").toUpperCase();
     if(b!==null&&work==="OP")day.block+=b;
     else if(work!=="PS")review("Operating-seat flight credit or block hours need verification");
    }
-   if(sectorRows.some(r=>String(r.work||"").toUpperCase()!=="OP"))review("Positioning or other non-OP sector: confirm duty and flight credit");
+   if(!positioningOnly&&sectorRows.some(r=>String(r.work||"").trim().toUpperCase()!=="OP"))review("Mixed operating/positioning or other non-OP duty: confirm linked FDP and sector credit");
+   if(positioningOnly&&(!timing||total===null))review("Positioning report time or duty duration unavailable");
    if(isFlight&&k===month){
     const local=timing?.local??null;
     const post=release!==null&&arr!==null?(release-arr+1440)%1440:null;
     const fdp=total!==null&&post!==null&&post<=180&&total>post?total-post:null;
     const eligible=sectors.length&&sectors.every(v=>Number.isFinite(v)&&v>0)&&sectorRows.every(r=>String(r.work||"").toUpperCase()==="OP");
-    duties.push({date:d,item:sectorRows.map(r=>r.item).join(" / ")||first.item,local,station:timing?.station||"",basis,fdp,sectors:eligible?sectors:[]});
+    duties.push({date:d,item:sectorRows.map(r=>r.item).join(" / ")||first.item,local,station:timing?.station||"",basis,fdp:positioningOnly?null:fdp,sectors:eligible?sectors:[],positioningOnly,dutyMinutes:total});
    }
   }
   for(const row of rows){
@@ -761,7 +763,7 @@ window.crewViewFTLContext=function(){
   finish();
  }
  intervals.sort((a,b)=>a.start-b.start);
- for(let i=1;i<intervals.length;i++){const a=intervals[i-1],b=intervals[i];if(!b.flight||!b.d.startsWith(month))continue;const gap=(b.start-a.end)/60000;const sameOrNext=(Date.parse(b.d)-Date.parse(a.d))/86400000<=1;if(sameOrNext&&gap>=0&&gap<Math.max(720,a.total-(crew==="cabin"?60:0)))reviews.push(b.d+" · Possible standard rest shortfall: "+hhmm(gap)+" available; "+hhmm(Math.max(720,a.total-(crew==="cabin"?60:0)))+" standard minimum. Verify preceding duty and rest exceptions.");}
+ for(let i=1;i<intervals.length;i++){const a=intervals[i-1],b=intervals[i];if(!b.flight||!b.d.startsWith(month))continue;const gap=(b.start-a.end)/60000;const sameOrNext=(Date.parse(b.d)-Date.parse(a.d))/86400000<=1;if(sameOrNext&&gap>=0&&gap<Math.max(720,a.total-(crew==="cabin"?60:0))){reviews.push(b.d+" · Possible standard rest shortfall: "+hhmm(gap)+" available; "+hhmm(Math.max(720,a.total-(crew==="cabin"?60:0)))+" standard minimum. Verify preceding duty and rest exceptions.");if(a.positioningOnly){const reason="Positioning before operating duty with short rest: review linked FDP / split-duty rules (7.5.6)";reviews.push(a.d+" · "+reason);if(days[a.d]){days[a.d].incomplete=true;days[a.d].reasons.push(reason);}}}}
  return {month,crew,days,duties,reviews,basis:rosterTimeBasis};
 };
 
