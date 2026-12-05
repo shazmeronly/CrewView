@@ -1254,20 +1254,10 @@ body.calendar-mode{
   background:#07111c;
 }
 
-body.calendar-mode > header,
 body.calendar-mode #uploadCard,
 body.calendar-mode #nextDutyCard,
-body.calendar-mode #compactProfile,
-body.calendar-mode #viewSwitcher,
 body.calendar-mode > footer{
   display:none !important;
-}
-
-body.calendar-mode main{
-  width:100%;
-  max-width:none;
-  padding:0;
-  margin:0;
 }
 
 .calendar-view{
@@ -8591,3 +8581,144 @@ html[data-theme="dark"] .roster-month-nav{background:#0d1722;color:#e5edf6}
  body.roster-loaded > header #themeToggle.cv-theme-switch{width:96px!important;min-width:96px!important;max-width:96px!important;flex-basis:96px!important;height:34px!important;min-height:34px!important}
 }
 @media(prefers-reduced-motion:reduce){.cv-theme-switch,.cv-theme-thumb{transition:none!important}}
+
+
+/* V25: Calendar is a first-class view within the shared CrewView shell. */
+@media screen {
+ body.calendar-mode{background:var(--bg,#0d141c)!important}
+ html[data-theme="light"] body.calendar-mode{background:#eef2f6!important}
+ body.calendar-mode #calendarView{
+  width:100%!important;max-width:100%!important;min-height:0!important;
+  background:transparent!important;color:inherit!important;margin:0!important;
+ }
+ body.calendar-mode .calendar-app-shell{
+  min-height:0!important;width:100%!important;max-width:100%!important;
+  border:0!important;background:transparent!important;
+ }
+ body.calendar-mode .calendar-app-header,body.calendar-mode .calendar-bottom-nav,
+ body.calendar-mode .calendar-profile,body.calendar-mode .calendar-month-bar{display:none!important}
+ body.calendar-mode .calendar-content{
+  box-sizing:border-box;width:100%;margin:0 0 16px!important;padding:12px!important;
+  border:1px solid var(--line,#344456);border-radius:15px!important;
+  background:var(--panel,#101923)!important;color:inherit!important;
+ }
+ html[data-theme="dark"] body.calendar-mode .calendar-content{background:#101923!important}
+ html[data-theme="light"] body.calendar-mode .calendar-content{background:#fff!important}
+ body.calendar-mode .calendar-tools{margin:0 0 10px!important;gap:8px}
+ body.calendar-mode .calendar-tool{
+  background:transparent!important;color:inherit!important;border:1px solid var(--line,#344456)!important;
+  border-radius:11px!important;box-shadow:none!important;min-height:38px!important;
+  padding:7px 13px!important;font-size:13px!important;
+ }
+ body.calendar-mode .calendar-legend{
+  display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;
+  gap:5px 11px!important;max-height:none!important;overflow:visible!important;
+  margin:0 0 8px!important;padding:0 0 9px!important;border-color:var(--line,#344456)!important;
+ }
+ body.calendar-mode .calendar-legend button{color:var(--muted,#a5b4c4)!important;font-size:10px!important;gap:4px!important;white-space:nowrap}
+ body.calendar-mode .cal-dot{width:9px!important;height:9px!important;box-shadow:none!important}
+ body.calendar-mode .calendar-weekdays,body.calendar-mode .calendar-grid{gap:4px!important}
+ body.calendar-mode .calendar-weekdays span{color:var(--muted,#a5b4c4)!important;font-size:10px!important;padding:5px 0!important}
+ body.calendar-mode .calendar-day{
+  border-radius:10px!important;box-shadow:none!important;border:1px solid var(--line,#344456)!important;
+  min-width:0!important;min-height:90px!important;padding:6px 4px!important;
+  text-align:left!important;
+ }
+ body.calendar-mode .calendar-day-number{font-size:13px!important}
+ body.calendar-mode .calendar-day.flight{background:#193e60!important;color:#eff6ff!important;border-color:#2e6595!important}
+ body.calendar-mode .calendar-day.off{background:#303d4a!important;color:#dae4ed!important}
+ body.calendar-mode .calendar-day.training,body.calendar-mode .calendar-day.simulator{background:#633150!important;color:#fff0f8!important;border-color:#86466d!important}
+ body.calendar-mode .calendar-day.standby{background:#69531f!important;color:#fff0ba!important}
+ body.calendar-mode .calendar-day.leave{background:#663e69!important;color:#fae4ff!important}
+ body.calendar-mode .calendar-day.admin{background:#394956!important;color:#e0e9f2!important}
+ body.calendar-mode .calendar-day.continuation{background:#16364c!important;color:#d1e7fa!important}
+ body.calendar-mode .calendar-day.empty,body.calendar-mode .calendar-day.outside{background:transparent!important;color:var(--muted,#677788)!important;opacity:.55}
+ body.calendar-mode .calendar-day.today{outline:2px solid #3b82f6!important;outline-offset:-2px!important}
+ body.calendar-mode .calendar-day.selected{box-shadow:inset 0 0 0 2px #60a5fa!important}
+ body.calendar-mode .cal-dot.flight{background:#367cb7!important}
+ body.calendar-mode .cal-dot.off{background:#69798b!important}
+ body.calendar-mode .cal-dot.training,body.calendar-mode .cal-dot.simulator{background:#a45283!important}
+ body.calendar-mode .cal-dot.standby{background:#c59a34!important}
+ body.calendar-mode .cal-dot.leave{background:#a96cad!important}
+ body.calendar-mode .cal-dot.admin{background:#8798a9!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.flight{background:#dbeafb!important;color:#153e67!important;border-color:#a8c8ed!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.off{background:#e3e8ed!important;color:#455363!important;border-color:#ccd6df!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.training,html[data-theme="light"] body.calendar-mode .calendar-day.simulator{background:#f1dce9!important;color:#743455!important;border-color:#d9b0cb!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.standby{background:#f6e6b8!important;color:#77581a!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.leave{background:#eedff4!important;color:#67416e!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.admin{background:#e1e7ed!important;color:#465768!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.continuation{background:#e0eef4!important;color:#2d5368!important}
+ html[data-theme="light"] body.calendar-mode .calendar-day.empty,html[data-theme="light"] body.calendar-mode .calendar-day.outside{background:#f4f6f9!important;color:#8291a1!important}
+ body.calendar-mode .calendar-day .calendar-flight-info,body.calendar-mode .calendar-day .calendar-duty-info,
+ body.calendar-mode .calendar-day .calendar-flight-info>div,body.calendar-mode .calendar-day .calendar-duty-info>div{color:inherit!important;min-width:0!important}
+ body.calendar-mode .calendar-day .calendar-flight-number,body.calendar-mode .calendar-day .calendar-duty-title{font-weight:800!important;font-size:10px!important;letter-spacing:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.calendar-mode .calendar-day .calendar-flight-route,body.calendar-mode .calendar-day .calendar-flight-report,body.calendar-mode .calendar-day .calendar-flight-departure{font-size:8px!important;letter-spacing:0!important}
+ body.calendar-mode .calendar-day .calendar-plane{color:inherit!important;font-size:11px!important}
+ body.calendar-mode.calendar-compact .calendar-day{min-height:70px!important}
+ body.calendar-mode.calendar-large-text .calendar-day{min-height:112px!important}
+ @media(max-width:430px){
+ body.calendar-mode .calendar-content{padding:8px!important}
+ body.calendar-mode .calendar-grid,body.calendar-mode .calendar-weekdays{gap:3px!important}
+ body.calendar-mode .calendar-day{min-height:82px!important;padding:5px 3px!important;border-radius:8px!important}
+ body.calendar-mode .calendar-day .calendar-flight-number,body.calendar-mode .calendar-day .calendar-duty-title{font-size:9px!important}
+ body.calendar-mode .calendar-day .calendar-flight-route,body.calendar-mode .calendar-day .calendar-flight-report,body.calendar-mode .calendar-day .calendar-flight-departure{font-size:7px!important}
+ }
+}
+
+
+/* V26: give every calendar tile a real content-driven layout. */
+@media screen{
+ body.calendar-mode #calendarGrid{grid-auto-rows:minmax(88px,auto)!important;align-items:stretch!important}
+ body.calendar-mode #calendarGrid .calendar-day{
+   display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;
+   position:relative!important;aspect-ratio:auto!important;height:auto!important;min-height:88px!important;max-height:none!important;
+   padding:6px 4px!important;gap:0!important;box-sizing:border-box!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-day-number{
+   position:static!important;display:block!important;align-self:flex-start!important;
+   margin:0 0 5px!important;line-height:16px!important;font-size:13px!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-plane{position:absolute!important;top:7px!important;right:4px!important;line-height:12px!important;font-size:10px!important}
+ body.calendar-mode #calendarGrid .calendar-flight-info,
+ body.calendar-mode #calendarGrid .calendar-duty-info{
+   position:static!important;display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+   margin:0!important;padding:0!important;gap:3px!important;height:auto!important;min-height:0!important;max-height:none!important;
+   width:100%!important;overflow:visible!important;transform:none!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-flight-info>div,
+ body.calendar-mode #calendarGrid .calendar-duty-info>div{
+   position:static!important;display:block!important;flex:0 0 auto!important;
+   height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;
+   line-height:1.18!important;font-size:8px!important;letter-spacing:0!important;text-shadow:none!important;
+ }
+ body.calendar-mode #calendarGrid .calendar-flight-info>div:empty,
+ body.calendar-mode #calendarGrid .calendar-duty-info>div:empty{display:none!important}
+ body.calendar-mode #calendarGrid .calendar-flight-number,
+ body.calendar-mode #calendarGrid .calendar-duty-title{font-size:10px!important;line-height:1.2!important}
+ body.calendar-mode #calendarGrid .calendar-day-footer{position:static!important;margin:4px 0 0!important;padding:0!important;flex-shrink:0!important}
+ body.calendar-mode #calendarGrid .calendar-day.outside-hidden{visibility:hidden!important}
+ body.calendar-mode.calendar-compact #calendarGrid{grid-auto-rows:minmax(75px,auto)!important}
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-day{min-height:75px!important;padding-block:4px!important}
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-flight-info,
+ body.calendar-mode.calendar-compact #calendarGrid .calendar-duty-info{gap:2px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid{grid-auto-rows:minmax(108px,auto)!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-day{min-height:108px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-flight-info>div,
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-duty-info>div{font-size:9px!important}
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-flight-number,
+ body.calendar-mode.calendar-large-text #calendarGrid .calendar-duty-title{font-size:11px!important}
+ @media(min-width:620px){
+  body.calendar-mode #calendarGrid .calendar-day{min-height:106px!important;padding:9px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-info>div,
+  body.calendar-mode #calendarGrid .calendar-duty-info>div{font-size:11px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-number,
+  body.calendar-mode #calendarGrid .calendar-duty-title{font-size:13px!important}
+ }
+ @media(max-width:375px){
+  body.calendar-mode #calendarGrid .calendar-day{padding-inline:3px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-info>div,
+  body.calendar-mode #calendarGrid .calendar-duty-info>div{font-size:7px!important}
+  body.calendar-mode #calendarGrid .calendar-flight-number,
+  body.calendar-mode #calendarGrid .calendar-duty-title{font-size:9px!important}
+ }
+}

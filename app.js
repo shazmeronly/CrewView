@@ -442,7 +442,7 @@ function academyOfficialClock(value){
 }
 function academyOfficialTraining(row){
  const item=String(row.item||"").trim().toUpperCase();
- return /^(?:738HSEPZ|738HAVSZ)$/.test(item)||["training","simulator"].includes(calendarCategory(row));
+ return /^(?:738HSEPZ|738HAVSZ|738HIP1Z|738HCDCZ)$/.test(item)||["training","simulator"].includes(calendarCategory(row));
 }
 function academyOfficialDetail(row,date,metadata){
  const name=academySubject(row.item),report=academyOfficialClock(row.dutyStart),start=academyOfficialClock(row.dep),end=academyOfficialClock(row.arr)||academyOfficialClock(row.dutyEnd);
@@ -589,7 +589,7 @@ function classifyRows(){
       tr.classList.add("row-training");
     }else if(
       item==="DSA" ||
-      /^(?:738HSEPZ|738HAVSZ)$/.test(item) ||
+      /^(?:738HSEPZ|738HAVSZ|738HIP1Z|738HCDCZ)$/.test(item) ||
       item.includes("TRAIN") ||
       item.includes("SIM") ||
       item.includes("LPC") ||
@@ -6705,7 +6705,7 @@ function calendarCategory(row){
   if(item.includes("SIM")) return "simulator";
   if(
     item==="DSA"||
-    /^(?:738HSEPZ|738HAVSZ)$/.test(item)||
+    /^(?:738HSEPZ|738HAVSZ|738HIP1Z|738HCDCZ)$/.test(item)||
     item.includes("TRAIN")||
     item.includes("LPC")||
     item.includes("OPC")||
@@ -7087,7 +7087,7 @@ function renderCalendarView(options={}){
 
     const key=calendarDateKeyFromDate(d);
     const duties=(entries.get(key)||[])
-      .filter(item=>calendarFiltersEnabled.has(item._calendarCategory));
+      .filter(item=>calendarFiltersEnabled.has(item._calendarCategory==="continuation"?"flight":item._calendarCategory));
 
     const categoryPriority=[
       "flight",
@@ -7161,7 +7161,7 @@ function renderCalendarView(options={}){
   grid.querySelectorAll("[data-calendar-key]").forEach(button=>{
     button.addEventListener("click",()=>{
       const duties=(entries.get(button.dataset.calendarKey)||[])
-        .filter(item=>calendarFiltersEnabled.has(item._calendarCategory));
+        .filter(item=>calendarFiltersEnabled.has(item._calendarCategory==="continuation"?"flight":item._calendarCategory));
 
       const categoryPriority=[
         "flight",
@@ -7448,9 +7448,7 @@ function switchRosterView(view){
     crewViewMode=view;
 
     if(goingToCalendar){
-      if(!calendarCursor){
-        calendarCursor=loadedRosterMonth();
-      }
+      calendarCursor=loadedRosterMonth();
       selectedCalendarDuty=null;
       setPrimaryRosterViewVisibility("calendar");
       document.body.classList.add("calendar-mode");
@@ -7556,6 +7554,12 @@ $("#calendarToday")?.addEventListener("click",()=>{
   closeCalendarDutyOverlay();
 
   const today=new Date();
+  const todayKey=calendarDateKeyFromDate(today).slice(0,7);
+  const library=loadRosterLibrary();
+  if(todayKey!==activeRosterKey){
+    if(!validRosterSnapshot(library.rosters[todayKey])){window.alert("No saved roster for the current month. Use + to import it.");return;}
+    if(!switchSavedRoster(todayKey))return;
+  }
   calendarCursor=new Date(today.getFullYear(),today.getMonth(),1);
   selectedCalendarDuty=null;
 
@@ -8262,7 +8266,7 @@ function cvPdfTrainingSummary(rows){
   const item=String(r.item||"").trim().toUpperCase(),work=String(r.work||"").trim().toUpperCase(),a=r._academy;
   if(!item||["D","OFF","PH","PUBLIC HOLIDAY"].includes(item))continue;
   const sim=work==="SIM"||a?.source==="Academy simulator"||a?.simulator||/^(?:FBS|FFS|EDTO|LVO|RHS)\s*\d+$/.test(item);
-  const ground=!sim&&(work==="TRG"||a?.source==="Academy ground"||a?.official||/^(?:738HSEPZ|738HAVSZ)$/.test(item));
+  const ground=!sim&&(work==="TRG"||a?.source==="Academy ground"||a?.official||/^(?:738HSEPZ|738HAVSZ|738HIP1Z|738HCDCZ)$/.test(item));
   if(!sim&&!ground)continue;
   const report=clock(r.dutyStart||a?.report),start=clock(r.dep||a?.start),end=clock(r.arr||a?.end);
   const k=[r._actualDate||r.date,item,report,start,end].join("|");if(seen.has(k))continue;seen.add(k);

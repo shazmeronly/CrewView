@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CrewView">
-<link rel="stylesheet" href="style.css?v=195">
+<link rel="stylesheet" href="style.css?v=197">
 </head>
 <body>
 <div class="crewview-splash" id="crewViewSplash" aria-hidden="true">
@@ -464,27 +464,6 @@
 
 <section class="calendar-view hidden" id="calendarView" aria-label="Calendar roster view">
   <div class="calendar-app-shell">
-    <header class="calendar-app-header">
-      <div class="calendar-brand">
-        <img class="calendar-brand-mark" src="crewview-mark-final.png" alt="" aria-hidden="true">
-        <div>
-          <strong><span class="crewview-word-crew">Crew</span><span class="crewview-word-view">View</span></strong>
-          <small>Your roster. Your time. Your view.</small>
-        </div>
-      </div>
-
-      <nav class="calendar-mode-tabs" aria-label="Roster mode">
-        <button type="button" data-calendar-mode="classic">Classic</button>
-        <button type="button" class="active" data-calendar-mode="calendar">Calendar</button>
-        <button type="button" data-calendar-mode="timeline">Timeline</button>
-        <button type="button" data-calendar-mode="pay">Allowances</button>
-      </nav>
-
-      <div class="calendar-header-actions">
-        <button type="button" id="calendarThemeButton" class="calendar-theme-toggle cv-theme-switch" role="switch" aria-label="Dark mode" aria-checked="false"><span class="cv-theme-thumb" aria-hidden="true"></span><span class="cv-theme-label cv-theme-light" aria-hidden="true">LIGHT</span><span class="cv-theme-label cv-theme-dark" aria-hidden="true">DARK</span></button>
-      </div>
-    </header>
-
     <section class="calendar-profile">
       <div class="calendar-avatar" id="calendarAvatar">CV</div>
       <div class="calendar-profile-copy">
@@ -512,8 +491,8 @@
       </div>
 
       <div class="calendar-tools">
-        <button type="button" class="calendar-tool" id="calendarToday">▣&nbsp; Today</button>
-        <button type="button" class="calendar-tool" id="calendarFilters">⚙&nbsp; Settings</button>
+        <button type="button" class="calendar-tool" id="calendarToday">Today</button>
+        <button type="button" class="calendar-tool" id="calendarFilters">Settings</button>
       </div>
 
       <div class="calendar-legend">
@@ -521,9 +500,9 @@
         <button type="button" data-filter="off"><i class="cal-dot off"></i>Day Off</button>
         <button type="button" data-filter="standby"><i class="cal-dot standby"></i>Standby</button>
         <button type="button" data-filter="leave"><i class="cal-dot leave"></i>Leave</button>
-        <button type="button" data-filter="training"><i class="cal-dot training"></i>DSA / Training</button>
+        <button type="button" data-filter="training"><i class="cal-dot training"></i>Training</button>
         <button type="button" data-filter="simulator"><i class="cal-dot simulator"></i>Simulator</button>
-        <button type="button" data-filter="admin"><i class="cal-dot admin"></i>Office / Admin</button>
+        <button type="button" data-filter="admin"><i class="cal-dot admin"></i>Admin</button>
       </div>
 
       <div class="calendar-weekdays" aria-hidden="true">
@@ -629,12 +608,7 @@
       </section>
     </section>
 
-    <nav class="calendar-bottom-nav<nav class="calendar-bottom-nav" aria-label="CrewView navigation">
-      <button type="button" data-calendar-mode="classic"><span>▧</span><small>Roster</small></button>
-      <button type="button" class="active"><span>▣</span><small>Calendar</small></button>
-      <button type="button" disabled><span>▥</span><small>Summary</small></button>
-      <button type="button" disabled><span>⚙</span><small>Settings</small></button>
-    </nav>
+
   </div>
 </section>
 
@@ -793,7 +767,7 @@ if("serviceWorker" in navigator){
 })();
 </script>
 
-<script type="module" src="app.js?v=213"></script>
+<script type="module" src="app.js?v=215"></script>
 <script defer src="training-mode.js?v=17"></script>
 <script defer src="quickcalc-native.js?v=2"></script>
 <script defer src="smart-ftl.js?v=6"></script>
