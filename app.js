@@ -429,8 +429,8 @@ function academyVirtualMonths(library){
  for(const month of [...new Set(academyStore().events.map(e=>String(e.date||"").slice(0,7)))].filter(k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k))){
   if(library.rosters[month])continue;
   const [y,m]=month.split("-").map(Number),start=new Date(y,m-1,1),end=new Date(y,m,0);
-  const previous=Object.values(library.rosters).filter(x=>!x._academyOnly).sort((a,b)=>Number(b.savedAt||0)-Number(a.savedAt||0))[0];
-  library.rosters[month]={_academyOnly:true,version:2,monthKey:month,rows:fillEveryDay([{date:fmtDate(start),_syntheticCalendarRow:true}],{start,end}),officialRosterPeriod:serializeRosterPeriod({start,end,key:month}),rosterTimeBasis:"LT",profile:previous?.profile||{},rosterCrewType:previous?.rosterCrewType||"pilot"};
+  const previous=Object.entries(library.rosters).filter(([k,x])=>!x._academyOnly&&k<=month).sort((a,b)=>b[0].localeCompare(a[0]))[0]?.[1];
+  library.rosters[month]={_academyOnly:true,version:2,monthKey:month,rows:fillEveryDay([{date:fmtDate(start),_syntheticCalendarRow:true}],{start,end}),officialRosterPeriod:serializeRosterPeriod({start,end,key:month}),rosterTimeBasis:"LT",profile:{name:previous?.profile?.name||"",staff:previous?.profile?.staff||"",rank:"",fleet:"",base:""},rosterCrewType:previous?.rosterCrewType||"pilot"};
  }
  return library;
 }
@@ -5061,7 +5061,7 @@ function detectRosterType(text){
   return "cabin";
 }
 
-window.crewViewImportOfficialPDF=async file=>{await parsePDF(file);};
+window.crewViewImportOfficialPDF=async file=>{await parsePDF(file);const key=officialRosterPeriod?.key;const snapshot=key&&loadRosterLibrary().rosters[key];if(!snapshot||snapshot._academyOnly)throw Error("iFlight roster could not be saved for its month.");return {month:key,profile:snapshot.profile};};
 async function parsePDF(file){
   status.textContent="Reading PDF…";
   officialFH=null;
@@ -7720,10 +7720,11 @@ function applyRosterSnapshot(cached,{statusText="Roster loaded.",resetViewport=f
     ? cached.rosterCrewType
     : ["IFS","IFM","CCM","LS","CSS","FS","FSS","D1-CC","D2-CC","E4-CC","E3-CC"].includes(storedRank)?"cabin":"pilot";
   if($("#payGrade")) delete $("#payGrade").dataset.userSelected;
-  Object.entries(cached.profile||{}).forEach(([id,value])=>{
+  ["name","staff","rank","fleet","base"].forEach(id=>{
     const input=$("#"+id);
-    if(input) input.value=value||"";
+    if(input) input.value=cached.profile?.[id]||"";
   });
+  if(cached._academyOnly) statusText+=" Import the iFlight roster for this month to confirm rank, fleet and official duties.";
 
   const storedTimeBasis=["LT","SLT","UTC"].includes(cached.rosterTimeBasis)
     ? cached.rosterTimeBasis
@@ -8103,7 +8104,7 @@ function cvPdfDrawCard(page,x,y,w,h,label,value,valueSize=13){
   page.text(x+9,valueY,value,valueSize,{bold:true,maxWidth:w-18});
 }
 
-function cvPdfDrawTable(page,{x,y,widths,headers,rows,rowH=16,headH=15,fontSize=5.3,aligns=[]}){
+function cvPdfDrawTable(page,{x,y,widths,headers,rows,rowH=16,headH=15,fontSize=5.3,aligns=[],roster=false}){
   let cx=x;
   if(headH>0){
     headers.forEach((h,i)=>{
@@ -8122,12 +8123,35 @@ function cvPdfDrawTable(page,{x,y,widths,headers,rows,rowH=16,headH=15,fontSize=
       page.rect(cx,cy,w,rowH,{fill:"#FFFFFF",stroke:"#B0B0B0",width:.34});
       const align=aligns[i]||"left";
       const tx=align==="center"?cx+w/2:align==="right"?cx+w-3:cx+3;
-      page.text(tx,cy+rowH*.66,cvPdfText(cell,"-"),fontSize,{align,maxWidth:w-5});
+      const txt=cvPdfText(cell,"-");const size=roster?Math.min(fontSize,Math.max(4.3,(w-8)/(Math.max(1,cvPdfAscii(txt).length)*.65))):fontSize;
+      page.text(tx,cy+rowH*.66,txt,size,{align,maxWidth:w-3});
       cx+=w;
     });
     cy+=rowH;
   });
   return cy;
+}
+
+function cvPdfTrainingSummary(rows){
+ const clock=v=>{const m=String(v||"").match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);return m?Number(m[1])*60+Number(m[2]):null};
+ const duration=(a,b)=>a===null||b===null?null:(b-a+1440)%1440;
+ const seen=new Set(),out={groundCount:0,simCount:0,groundMinutes:0,simMinutes:0,reportMinutes:0,attendanceMinutes:0,unknown:0};
+ for(const r of rows){
+  if(r._syntheticCalendarRow||r._overnightContinuation||r._layoverDay)continue;
+  const item=String(r.item||"").trim().toUpperCase(),work=String(r.work||"").trim().toUpperCase(),a=r._academy;
+  if(!item||["D","OFF","PH","PUBLIC HOLIDAY"].includes(item))continue;
+  const sim=work==="SIM"||a?.source==="Academy simulator"||a?.simulator||/^(?:FBS|FFS|EDTO|LVO|RHS)\s*\d+$/.test(item);
+  const ground=!sim&&(work==="TRG"||a?.source==="Academy ground"||a?.official||/^(?:738HSEPZ|738HAVSZ)$/.test(item));
+  if(!sim&&!ground)continue;
+  const report=clock(r.dutyStart||a?.report),start=clock(r.dep||a?.start),end=clock(r.arr||a?.end);
+  const k=[r._actualDate||r.date,item,report,start,end].join("|");if(seen.has(k))continue;seen.add(k);
+  if(sim)out.simCount++;else out.groundCount++;
+  const session=duration(start,end),brief=duration(report,start),attendance=duration(report,end);
+  if(session===null||session===0||attendance===null||attendance===0||brief===null||attendance!==session+brief){out.unknown++;continue;}
+  if(sim)out.simMinutes+=session;else out.groundMinutes+=session;
+  out.reportMinutes+=brief;out.attendanceMinutes+=attendance;
+ }
+ return out;
 }
 
 function cvPdfDirectData(){
@@ -8157,7 +8181,7 @@ function cvPdfDirectData(){
 
   return {
     rows,name,meta,month,generated,
-    flightMinutes,dutyMinutes,offDays:cvPdfOffDayCount(rows),
+    flightMinutes:officialFH?toMinutes(officialFH):flightMinutes,dutyMinutes:officialDH?toMinutes(officialDH):dutyMinutes,offDays:cvPdfOffDayCount(rows),training:cvPdfTrainingSummary(rows),officialProfile:!!(activeRosterKey&&loadRosterLibrary().rosters[activeRosterKey]&&!loadRosterLibrary().rosters[activeRosterKey]._academyOnly),
     grade,rule,rate,cabin,mc,duties,eligibleMinutes,blockMinutes,
     productivityAmount,over80Amount,layovers,layoverAmount,estimatedTotal
   };
@@ -8178,29 +8202,49 @@ function cvPdfBuildDirectBlob(){
   cvPdfDrawCard(p1,32+(cardW+gap)*2,108,cardW,42,"Off Days",String(d.offDays));
 
   const rosterHeaders=["Date","Day","Duty Start","Item","Dep/Start","Arr/End","Duty End","Work Type","Block Hrs","Duty Hrs","A/C"];
-  const rosterWidths=[65,30,44,38,76,76,46,45,42,42,27];
+  const rosterWidths=[65,27,43,83,55,55,43,38,39,40,43];
   const rosterRows=d.rows.map(r=>[
     r.date,r.day,r.dutyStart,r.item,r.dep,r.arr,r.dutyEnd,r.work,r.block,r.duty,r.ac
   ]);
-  cvPdfDrawTable(p1,{
+  const t=d.training,hasTraining=t.groundCount+t.simCount>0;
+  const rosterEnd=cvPdfDrawTable(p1,{
     x:32,y:163,widths:rosterWidths,headers:rosterHeaders,rows:rosterRows,
-    rowH:16.2,headH:14,fontSize:5.15,
+    rowH:Math.min(16.2,(hasTraining?510:620)/Math.max(1,rosterRows.length)),headH:14,fontSize:5.65,roster:true,
     aligns:["left","center","center","center","left","left","center","center","center","center","center"]
   });
+  if(hasTraining){const y=rosterEnd+10;
+    p1.text(32,y+7,"Scheduled training (not payroll credit)",8.2,{bold:true,color:"#0B2D5B"});
+    p1.text(32,y+20,"Ground: "+t.groundCount+" / "+hhmm(t.groundMinutes)+"   |   SIM: "+t.simCount+" / "+hhmm(t.simMinutes)+"   |   Reporting: "+hhmm(t.reportMinutes),7.1,{maxWidth:531});
+    p1.text(32,y+33,"Report to session end: "+hhmm(t.attendanceMinutes)+(t.unknown?" (partial; "+t.unknown+" incomplete)":"")+"  |  Post-session duties not included.",7.1,{maxWidth:531});
+    p1.text(32,y+45,d.officialProfile?"iFlight profile and official totals take priority. Training pay not verified.":"Academy only - import iFlight for official rank, fleet and duty totals.",6.4,{maxWidth:531});
+  }
   cvPdfDrawFooter(p1,1);
 
   cvPdfDrawBrand(p2,"Allowance Report",d.month,d.generated);
   p2.text(32,82,d.name,9.7,{bold:true,maxWidth:420});
   p2.text(32,96,d.meta,7.2,{color:"#333333",maxWidth:420});
 
+  if(hasTraining&&!d.duties.length&&!d.layovers.length){
+    cvPdfDrawCard(p2,32,112,165,52,"Training remuneration","Pending policy",11);
+    cvPdfDrawCard(p2,215,112,165,52,"Scheduled attendance",hhmm(t.attendanceMinutes),14);
+    cvPdfDrawCard(p2,398,112,165,52,"Flight-based estimate",moneyRM(d.estimatedTotal),12);
+    p2.text(32,190,"Training summary",12,{bold:true,color:"#0B2D5B"});
+    cvPdfDrawTable(p2,{x:32,y:203,widths:[265.5,265.5],headers:[],rows:[["Ground school ("+t.groundCount+" entries)",hhmm(t.groundMinutes)],["Simulator ("+t.simCount+" sessions)",hhmm(t.simMinutes)],["Pre-session reporting",hhmm(t.reportMinutes)],["Scheduled report to session end",hhmm(t.attendanceMinutes)],["Eligible flight-duty hours",hhmm(d.eligibleMinutes)],["Training PA / guaranteed hours","Not verified"]],rowH:24,headH:0,fontSize:8,aligns:["left","left"]});
+    p2.text(32,374,"Training allowances are not included in CrewView estimates.",9,{bold:true});
+    p2.text(32,390,"RM0.00 in flight-based estimates does not mean training remuneration is zero.",8,{maxWidth:531});
+    p2.text(32,405,"Confirm guaranteed hours, credit rules and applicable grade with the company.",8,{maxWidth:531});
+    if(t.unknown)p2.text(32,420,"Incomplete timing: "+t.unknown+" training activities. Scheduled total is partial.",8,{maxWidth:531});
+    cvPdfDrawFooter(p2,2);return new Blob([cvPdfBuildBinary(p1,p2)],{type:"application/pdf"});
+  }
   // Larger, more comfortable top cards.
   const cardGap=9;
   const cardW2=(531-cardGap*3)/4;
-  cvPdfDrawCard(p2,32,112,cardW2,52,"Estimated Allowances",moneyRM(d.estimatedTotal),11.2);
+  cvPdfDrawCard(p2,32,112,cardW2,52,hasTraining?"Flight-based estimate":"Estimated Allowances",moneyRM(d.estimatedTotal),11.2);
   cvPdfDrawCard(p2,32+cardW2+cardGap,112,cardW2,52,"Productivity Allowance",moneyRM(d.productivityAmount),11.2);
   cvPdfDrawCard(p2,32+(cardW2+cardGap)*2,112,cardW2,52,"Layover Allowance",moneyRM(d.layoverAmount),11.2);
   cvPdfDrawCard(p2,32+(cardW2+cardGap)*3,112,cardW2,52,"Grade",`${d.grade} - ${d.rule.label}`,9.3);
 
+  if(hasTraining)p2.text(32,176,"Training PA excluded - policy and guaranteed hours not verified.",7.5,{color:"#8A4B10",maxWidth:531});
   // Stronger Allowance Summary.
   p2.text(32,190,"Allowance Summary",12,{bold:true});
   const summaryRows=d.cabin
