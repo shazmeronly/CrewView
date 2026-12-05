@@ -703,34 +703,41 @@ window.crewViewFTLContext=function(){
   // Preserve report-date attribution as a screening approximation, not statutory accounting.
   const buckets=new Map();for(const r of rows){const d=dayKey(r);if(!buckets.has(d))buckets.set(d,[]);buckets.get(d).push(r)}
   for(const [d,rs] of buckets){const genuine=rs.filter(r=>!r._syntheticCalendarRow&&!r._layoverDay&&!r._overnightContinuation);
-   days[d]={duty:0,block:0,missing:!genuine.length&&!rs.some(r=>r._overnightContinuation||r._layoverDay),incomplete:snap._academyOnly===true||!knownBasis||rs.some(r=>r._overnightContinuation||r._layoverDay)||!genuine.length};
-   if(genuine.some(r=>isOff(r)&&!["D","OFF","DO","DO1"].includes(String(r.item||"").toUpperCase())))days[d].incomplete=true;
+   const reasons=[];
+   if(snap._academyOnly===true)reasons.push("Academy-only roster; official iFlight data missing");
+   if(!knownBasis)reasons.push("Roster time basis unknown");
+   if(rs.some(r=>r._overnightContinuation))reasons.push("Overnight duty: allocation across calendar dates needs verification");
+   if(rs.some(r=>r._layoverDay))reasons.push("Layover: rest and any additional duty need verification");
+   if(!genuine.length&&!reasons.length)reasons.push("No explicit roster activity for this date");
+   days[d]={duty:0,block:0,missing:!genuine.length&&!rs.some(r=>r._overnightContinuation||r._layoverDay),incomplete:reasons.length>0,reasons};
+   if(genuine.some(r=>isOff(r)&&!["D","OFF","DO","DO1"].includes(String(r.item||"").toUpperCase()))){days[d].incomplete=true;days[d].reasons.push("Leave or public holiday status needs verification");}
   }
   let group=null;
   function finish(){
    if(!group)return;const {first,rs,d}=group;group=null;
    const day=days[d];if(!day)return;
+   const review=reason=>{day.incomplete=true;if(!day.reasons.includes(reason))day.reasons.push(reason)};
    const vals=rs.map(r=>parseDuration(r.duty)).filter(x=>x!==null&&x>0);
    let total=vals.length?vals[0]:null;
-   if(vals.some(x=>x!==total))day.incomplete=true;
+   if(vals.some(x=>x!==total))review("Conflicting duty-hour values within duty");
    const report=clock(first.dutyStart),endRow=[...rs].reverse().find(r=>clock(r.dutyEnd)!==null),release=clock(endRow?.dutyEnd);
    const lastArr=[...rs].reverse().find(r=>clock(r.arr)!==null),arr=clock(lastArr?.arr);
    const standby=calendarCategory(first)==="standby",isFlight=flight(first),academy=first._academy;
-   if(total===null&&report!==null&&release!==null&&!isFlight&&!standby&&knownBasis){total=(release-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
+   if(total===null&&report!==null&&release!==null&&!isFlight&&!standby&&knownBasis){total=(release-report+1440)%1440;if(total===0)total=null;review("Duty duration inferred from roster clocks")}
    // Academy attendance is useful but may omit debrief, and is not official duty credit.
-   if(total===null&&academy&&report!==null&&arr!==null&&!isOff(first)){total=(arr-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
-   if(total===null)day.incomplete=true;else day.duty+=total;
+   if(total===null&&academy&&report!==null&&arr!==null&&!isOff(first)){total=(arr-report+1440)%1440;if(total===0)total=null;review("Training attendance may omit post-session duties")}
+   if(total===null)review("Duty duration unavailable");else day.duty+=total;
    const timing=reportInstant(first);
    if(total!==null&&timing&&!standby&&(!academy||academy.official)){const start=timing.ms;intervals.push({start,end:start+total*60000,total,flight:isFlight,d,item:first.item});}
-   if(standby){day.incomplete=true;if(k===month)reviews.push(d+" · Standby credit and callout need verification.");}
-   if(academy&&!academy.official)day.incomplete=true;
+   if(standby){review("Standby credit and callout details unavailable");if(k===month)reviews.push(d+" · Standby credit and callout need verification.");}
+   if(academy&&!academy.official)review("Academy timing not verified against official duty records");
    const sectorRows=rs.filter(flight),sectors=sectorRows.map(r=>parseDuration(r.block));
    for(const row of sectorRows){
     const b=parseDuration(row.block),work=String(row.work||"").toUpperCase();
     if(b!==null&&work==="OP")day.block+=b;
-    else if(work!=="PS")day.incomplete=true;
+    else if(work!=="PS")review("Operating-seat flight credit or block hours need verification");
    }
-   if(sectorRows.some(r=>String(r.work||"").toUpperCase()!=="OP"))day.incomplete=true;
+   if(sectorRows.some(r=>String(r.work||"").toUpperCase()!=="OP"))review("Positioning or other non-OP sector: confirm duty and flight credit");
    if(isFlight&&k===month){
     const local=timing?.local??null;
     const post=release!==null&&arr!==null?(release-arr+1440)%1440:null;
@@ -747,8 +754,8 @@ window.crewViewFTLContext=function(){
    const report=String(row.dutyStart||"").trim();
    if(flight(row)&&!report&&group&&flight(group.first)&&(row._dutyGroup&&group.first._dutyGroup?row._dutyGroup===group.first._dutyGroup:d===group.d)){group.rs.push(row);continue}
    finish();
-   if(!String(row.item||"").trim()){days[d].incomplete=true;continue}
-   if(flight(row)&&!report){days[d].incomplete=true;continue}
+   if(!String(row.item||"").trim()){days[d].incomplete=true;days[d].reasons.push("Activity unavailable");continue}
+   if(flight(row)&&!report){days[d].incomplete=true;days[d].reasons.push("Unmatched sector: report time unavailable");continue}
    group={first:row,rs:[row],d};
   }
   finish();
