@@ -520,6 +520,8 @@ function rowHTML(r={}){
     data-hotel="${hotel}"
     data-sector-index="${sectorIndex}"
     data-sector-count="${sectorCount}"
+    data-source-date="${esc(r._sourceDate||"")}"
+    data-operational-date="${esc(r._operationalDate||"")}"
     data-actual-date="${actualDate}"
     data-actual-day="${actualDay}"
   >${cols.map(c=>
@@ -639,6 +641,8 @@ function getRows(){
     row.day=row.day||tr.dataset.actualDay||dayName(row.date);
     row._actualDate=tr.dataset.actualDate||row.date||"";
     row._actualDay=tr.dataset.actualDay||row.day||dayName(row.date);
+    if(tr.dataset.sourceDate)row._sourceDate=tr.dataset.sourceDate;
+    if(tr.dataset.operationalDate)row._operationalDate=tr.dataset.operationalDate;
 
     try{if(tr.dataset.academy)row._academy=JSON.parse(tr.dataset.academy)}catch(_e){}
     row._overnightContinuation=tr.dataset.overnightContinuation==="1";
@@ -676,11 +680,30 @@ window.crewViewFTLContext=function(){
  const flight=r=>/^MH\d+$/i.test(String(r.item||"").trim());
  for(const [k,snap] of Object.entries(library.rosters||{})){
   if(k!==month&&(!staff||String(snap.profile?.staff||"").trim()!==staff||snap.rosterCrewType&&crew&&snap.rosterCrewType!==crew))continue;
+  const basis=k===month?rosterTimeBasis:snap.rosterTimeBasis;
   const rows=(k===month?getRows():snap.rows||[]).filter(r=>dayKey(r).startsWith(k));
+  const home=String(snap.profile?.base||"").toUpperCase();
+  const knownBasis=["LT","UTC","SLT"].includes(basis);
+  function reportInstant(r){
+   const report=clock(r.dutyStart),station=String(r.dep||"").match(/\b([A-Z]{3})\b/i)?.[1]?.toUpperCase()||(!flight(r)?home:"");
+   const zone=knownAirportTimezone(station),homeZone=knownAirportTimezone(home);
+   if(report===null||!zone||!knownBasis||(basis==="LT"&&!homeZone))return null;
+   const txt=hhmm(report),d=r._sourceDate||r.date;
+   let ms;
+   if(basis==="UTC"){
+    if(r._sourceDate){const dc=rosterDateComponents(d);if(!dc)return null;ms=Date.UTC(dc.year,dc.month-1,dc.day,0,report);}
+    else {const key=dayKey(r),mid=Date.parse(key+"T00:00:00Z");const candidates=[-1,0,1].map(i=>mid+i*86400000+report*60000).filter(t=>{const p=timePartsInZone(t,zone);return p.year+"-"+p.month+"-"+p.day===key});if(candidates.length!==1)return null;ms=candidates[0];}
+   }else{
+    const z=basis==="SLT"?zone:homeZone;ms=zonedWallTimeToUtcMs(d,txt,z);
+    if(ms===null||!Number.isFinite(ms))return null;const p=timePartsInZone(ms,z);if(+p.hour*60+ +p.minute!==report)return null;
+   }
+   if(!Number.isFinite(ms))return null;
+   const p=timePartsInZone(ms,zone);return {ms,local:+p.hour*60+ +p.minute,station};
+  }
   // Preserve report-date attribution as a screening approximation, not statutory accounting.
   const buckets=new Map();for(const r of rows){const d=dayKey(r);if(!buckets.has(d))buckets.set(d,[]);buckets.get(d).push(r)}
   for(const [d,rs] of buckets){const genuine=rs.filter(r=>!r._syntheticCalendarRow&&!r._layoverDay&&!r._overnightContinuation);
-   days[d]={duty:0,block:0,incomplete:!genuine.length||snap._academyOnly===true||rs.some(r=>r._overnightContinuation||r._layoverDay||r._syntheticCalendarRow)||snap.rosterTimeBasis!=="LT"};
+   days[d]={duty:0,block:0,missing:!genuine.length&&!rs.some(r=>r._overnightContinuation||r._layoverDay),incomplete:snap._academyOnly===true||!knownBasis||rs.some(r=>r._overnightContinuation||r._layoverDay)||!genuine.length};
    if(genuine.some(r=>isOff(r)&&!["D","OFF","DO","DO1"].includes(String(r.item||"").toUpperCase())))days[d].incomplete=true;
   }
   let group=null;
@@ -693,12 +716,12 @@ window.crewViewFTLContext=function(){
    const report=clock(first.dutyStart),endRow=[...rs].reverse().find(r=>clock(r.dutyEnd)!==null),release=clock(endRow?.dutyEnd);
    const lastArr=[...rs].reverse().find(r=>clock(r.arr)!==null),arr=clock(lastArr?.arr);
    const standby=calendarCategory(first)==="standby",isFlight=flight(first),academy=first._academy;
-   if(total===null&&report!==null&&release!==null&&!isFlight&&!standby&&snap.rosterTimeBasis==="LT"){total=(release-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
+   if(total===null&&report!==null&&release!==null&&!isFlight&&!standby&&knownBasis){total=(release-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
    // Academy attendance is useful but may omit debrief, and is not official duty credit.
    if(total===null&&academy&&report!==null&&arr!==null&&!isOff(first)){total=(arr-report+1440)%1440;if(total===0)total=null;day.incomplete=true}
    if(total===null)day.incomplete=true;else day.duty+=total;
-   const station=String(first.dep||"").match(/\b([A-Z]{3})\b/i)?.[1]?.toUpperCase(),home=String(snap.profile?.base||"").toUpperCase();
-   if(total!==null&&report!==null&&snap.rosterTimeBasis==="LT"&&station===home&&home&&!standby&&(!academy||academy.official)){const start=Date.parse(d+"T00:00:00Z")+report*60000;intervals.push({start,end:start+total*60000,total,flight:isFlight,d,item:first.item});}
+   const timing=reportInstant(first);
+   if(total!==null&&timing&&!standby&&(!academy||academy.official)){const start=timing.ms;intervals.push({start,end:start+total*60000,total,flight:isFlight,d,item:first.item});}
    if(standby){day.incomplete=true;if(k===month)reviews.push(d+" · Standby credit and callout need verification.");}
    if(academy&&!academy.official)day.incomplete=true;
    const sectorRows=rs.filter(flight),sectors=sectorRows.map(r=>parseDuration(r.block));
@@ -709,12 +732,11 @@ window.crewViewFTLContext=function(){
    }
    if(sectorRows.some(r=>String(r.work||"").toUpperCase()!=="OP"))day.incomplete=true;
    if(isFlight&&k===month){
-    const dep=String(first.dep||"").match(/\b([A-Z]{3})\b/i)?.[1]?.toUpperCase(),base=String(snap.profile?.base||"").toUpperCase();
-    const local=snap.rosterTimeBasis==="LT"&&dep&&dep===base?report:null;
+    const local=timing?.local??null;
     const post=release!==null&&arr!==null?(release-arr+1440)%1440:null;
     const fdp=total!==null&&post!==null&&post<=180&&total>post?total-post:null;
     const eligible=sectors.length&&sectors.every(v=>Number.isFinite(v)&&v>0)&&sectorRows.every(r=>String(r.work||"").toUpperCase()==="OP");
-    duties.push({date:d,item:sectorRows.map(r=>r.item).join(" / ")||first.item,local,fdp,sectors:eligible?sectors:[]});
+    duties.push({date:d,item:sectorRows.map(r=>r.item).join(" / ")||first.item,local,station:timing?.station||"",basis,fdp,sectors:eligible?sectors:[]});
    }
   }
   for(const row of rows){
@@ -733,7 +755,7 @@ window.crewViewFTLContext=function(){
  }
  intervals.sort((a,b)=>a.start-b.start);
  for(let i=1;i<intervals.length;i++){const a=intervals[i-1],b=intervals[i];if(!b.flight||!b.d.startsWith(month))continue;const gap=(b.start-a.end)/60000;const sameOrNext=(Date.parse(b.d)-Date.parse(a.d))/86400000<=1;if(sameOrNext&&gap>=0&&gap<Math.max(720,a.total-(crew==="cabin"?60:0)))reviews.push(b.d+" · Possible standard rest shortfall: "+hhmm(gap)+" available; "+hhmm(Math.max(720,a.total-(crew==="cabin"?60:0)))+" standard minimum. Verify preceding duty and rest exceptions.");}
- return {month,crew,days,duties,reviews};
+ return {month,crew,days,duties,reviews,basis:rosterTimeBasis};
 };
 
 function toMinutes(t){let m=String(t||"").match(/(\d{1,3}):(\d{2})/);return m?(+m[1]*60+ +m[2]):0}
