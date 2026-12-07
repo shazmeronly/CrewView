@@ -49,6 +49,48 @@ function combineSession(a,b){
 
 function normalized(e){e=autoReport(e);return {date:dateISO(e.date),subject:subject(e.subject),source:e.source,report:clock(e.report),start:clock(e.start),end:clock(e.end),detail:String(e.detail||"").trim(),instructor:String(e.instructor||"").trim(),trainees:String(e.trainees||"").trim(),venue:String(e.venue||"").trim(),aircraft:String(e.aircraft||"").trim(),slot:String(e.slot||"").trim(),reportCalculated:!!e.reportCalculated,reportPreviousDay:!!e.reportPreviousDay}}
 function key(e){return [e.source,e.date,e.subject,e.report,e.start,e.end].join("|")}
+
+// A numbered Academy simulator session is identified by its syllabus activity
+// and roster month, not by its mutable reporting time, slot or instructor.
+// Do not infer cancellation from missing rows in a screenshot.
+function simRevisionKey(e){
+ const d=dateISO(e.date),a=subject(e.subject);
+ return e.source==="Academy simulator"&&d&&/^(?:FBS|FFS|EDTO|LVO|RHS) \d+$/.test(a)?[e.source,d.slice(0,7),a].join("|"):"";
+}
+function sameSimSchedule(a,b){return a.date===b.date&&a.start===b.start&&a.end===b.end&&(!a.report||!b.report||a.report===b.report||a.reportCalculated||b.reportCalculated)}
+function revisionConflicts(rows){
+ const groups=new Map();
+ for(const e of rows){const id=simRevisionKey(e);if(!id)continue;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(e)}
+ return [...groups.entries()].filter(([id,group])=>group.some(e=>!sameSimSchedule(group[0],e))).map(([id])=>id);
+}
+function revisionMerge(oldEvents,rows){
+ const combined=[...oldEvents],affected=new Set(),changes=[];
+ for(const e of rows){
+  const id=simRevisionKey(e);
+  if(id){
+   const matches=combined.filter(x=>simRevisionKey(x)===id);
+   const exact=matches.find(x=>sameSimSchedule(x,e));
+   // A changed date or time is a revision. Never carry a previous slot,
+   // instructor or report clock into a changed session.
+   let merged={...e};
+   if(exact){
+    merged=combineSession(merged,exact);
+    for(const k of ["instructor","trainees","venue","aircraft","slot","detail"])if(e[k])merged[k]=e[k];
+    if(e.report&&!e.reportCalculated){merged.report=e.report;merged.reportCalculated=false;merged.reportPreviousDay=e.reportPreviousDay}
+   }
+   for(const x of matches)affected.add(x.date);
+   for(let i=combined.length-1;i>=0;i--)if(simRevisionKey(combined[i])===id)combined.splice(i,1);
+   combined.push(autoReport(merged));
+   if(matches.some(x=>key(x)!==key(e)||x.instructor!==e.instructor&&e.instructor)||matches.length>1)changes.push({before:matches,after:e});
+  }else{
+   const i=combined.findIndex(x=>key(x)===key(e)||sameSession(x,e));
+   if(i>=0)combined[i]=combineSession(combined[i],e);else combined.push(e);
+  }
+  affected.add(e.date);
+ }
+ return {events:combined,affected:[...affected],changes};
+}
+
 function official(){
  const lib=read("crewview-roster-library-v2",{}), legacy=read("crewview-roster-cache-v1",null);
  const snapshots=Object.values(lib.rosters||{});if(!snapshots.length&&legacy)snapshots.push(legacy);
@@ -106,15 +148,18 @@ function render(){
 function addDraft(e={}){draft.push({date:"",subject:"",source:$("cv-training-source").value==="auto"?"Academy simulator":$("cv-training-source").value,report:"",start:"",end:"",detail:"",...e});renderDraft()}
 function renderDraft(){
  const entries=draft.map((e,i)=>({e,i,n:normalized(e)})).sort((a,b)=>(a.n.date||"9999").localeCompare(b.n.date||"9999")||a.i-b.i);
- const invalid=entries.filter(x=>!validDraft(x.n)).length;
+ const conflicts=new Set(revisionConflicts(entries.filter(x=>validDraft(x.n)).map(x=>x.n)));
+ const invalid=entries.filter(x=>!validDraft(x.n)||conflicts.has(simRevisionKey(x.n))).length;
  const ground=entries.filter(x=>x.n.source==="Academy ground"&&!["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
  const sim=entries.filter(x=>x.n.source==="Academy simulator").length;
  const off=entries.filter(x=>["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
  const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Tap an activity only if you need to correct it.</small></div>':"";
  $("cv-training-draft").innerHTML=header+entries.map(({e,i,n})=>{
-  const valid=validDraft(n),day=n.date?new Date(n.date+"T12:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}):"Date missing";
+  const id=simRevisionKey(n),ambiguous=conflicts.has(id),previous=id?data.events.filter(x=>simRevisionKey(x)===id):[],updated=validDraft(n)&&!ambiguous&&previous.some(x=>key(x)!==key(n)||n.instructor&&x.instructor!==n.instructor)||validDraft(n)&&!ambiguous&&previous.length>1;
+  const valid=validDraft(n)&&!ambiguous,day=n.date?new Date(n.date+"T12:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}):"Date missing";
   const timing=[n.report,n.end].filter(Boolean).join(" – ");
-  return '<details class="cvt-edit'+(valid?'':' cvt-invalid')+'" data-draft-index="'+i+'"><summary class="cvt-draft-summary"><span>'+esc(day)+'</span><b>'+esc(n.subject==="OFF"?"D":n.subject==="PUBLIC HOLIDAY"?"PH":n.subject||"Activity missing")+'</b><small>'+esc(valid?timing||"—":"Needs correction")+'</small></summary>'+
+  return '<details class="cvt-edit'+(valid?'':' cvt-invalid')+'" data-draft-index="'+i+'"><summary class="cvt-draft-summary"><span>'+esc(day)+'</span><b>'+esc(n.subject==="OFF"?"D":n.subject==="PUBLIC HOLIDAY"?"PH":n.subject||"Activity missing")+'</b><small>'+esc(ambiguous?"Conflicting sessions":valid?(updated?"Update · ":"")+(timing||"—"):"Needs correction")+'</small></summary>'+
+  (updated?'<p><b>Replaces saved session:</b> '+esc(previous.map(x=>x.date+' '+[x.start,x.end].filter(Boolean).join('–')).join('; '))+'</p>':'')+(ambiguous?'<p>Two different schedules for this session. Remove the older draft before saving.</p>':'')+
   '<div class="cvt-edit-head"><small>'+esc(e.fileName||"Imported activity")+'</small><button type="button" data-remove="'+i+'">Remove</button></div><div class="cvt-fields">'+[["date","Date","date"],["subject","Activity","text"],["report",e.reportCalculated?"Report (auto: SIM − 1h)"+(e.reportPreviousDay?" · previous day":""):"Report"+(e.reportPreviousDay?" · previous day":""),"time"],["start","Session start","time"],["end","End","time"],["instructor","Instructor","text"],["trainees","Trainees / training partners","text"],["venue","Venue / classroom","text"],["aircraft","Aircraft / simulator","text"],["slot","Slot","text"],["detail","Other notes","text"]].map(([k,label,type])=>'<label>'+label+'<input type="'+type+'" data-index="'+i+'" data-field="'+k+'" value="'+esc(e[k]||"")+'"></label>').join("")+'<label>Source<select data-index="'+i+'" data-field="source">'+["Academy ground","Academy simulator"].map(v=>'<option '+(e.source===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label></div></details>';
  }).join("");
  $("cv-training-commit").disabled=busy||!!pendingFiles.length||!draft.length;
@@ -531,7 +576,9 @@ $("cv-training-draft").addEventListener("click",e=>{if(e.target.dataset.remove!=
 function validDraft(e){return Boolean(e.date&&e.subject&&["Academy ground","Academy simulator"].includes(e.source)&&(["OFF","PUBLIC HOLIDAY"].includes(e.subject)||(e.report&&e.start&&e.end)))}
 function commitDrafts(partial=false){
  if(busy||pendingFiles.length)return;
- const allRows=draft.map(normalized),bad=allRows.map((e,i)=>validDraft(e)?-1:i).filter(i=>i>=0);
+ const allRows=draft.map(normalized),conflicts=revisionConflicts(allRows.filter(validDraft));
+ if(conflicts.length){message("Conflicting simulator revisions in this batch. Remove the older draft for each repeated session before saving. No rosters changed.");renderDraft();message("Conflicting simulator revisions in this batch. Remove the older draft before saving.");return;}
+ const bad=allRows.map((e,i)=>validDraft(e)?-1:i).filter(i=>i>=0);
  for(const f of batchFiles){const linked=draft.filter(e=>e.fileId===f.id);if(linked.length&&linked.every(e=>validDraft(normalized(e)))&&f.error?.startsWith("Some extracted entries")){f.error="";f.status=linked.length+" reviewed entries";}}
  renderFiles();
  if(!partial&&(bad.length||batchFiles.some(f=>f.error))){
@@ -543,15 +590,16 @@ function commitDrafts(partial=false){
   return;
  }
  const rows=allRows.filter(validDraft);if(!rows.length){message("No valid entries to save yet.");return}
- const combined=[...data.events];
- for(const e of rows){const idx=combined.findIndex(x=>key(x)===key(e)||sameSession(x,e));if(idx>=0){combined[idx]=combineSession(combined[idx],e);}else combined.push(e)}
- const old=data.events;data.events=combined;
- if(!save()){data.events=old;return}
+ const latest=read(KEY,data),old=data;
+ const result=revisionMerge(Array.isArray(latest.events)?latest.events:data.events,rows);
+ const choices={...(latest.choices||{})};for(const d of result.affected)delete choices[d];
+ data={...latest,events:result.events,choices};
+ if(!save()){data=old;return}
  const targetMonth=rows[0].date.slice(0,7);
  draft=partial?draft.filter((e,i)=>bad.includes(i)):[];
  if(!partial||(!draft.length&&!batchFiles.some(f=>f.error))){for(const f of batchFiles)if(f.url)URL.revokeObjectURL(f.url);batchFiles=[];}
  renderFiles();$("cv-training-filename").textContent="Saved "+rows.length+" entries. Add more files whenever needed.";renderDraft();render();$("cv-training-partial").hidden=true;
- message("Saved "+rows.length+" entries to CrewView."+(draft.length?" Unresolved drafts kept for correction.":""));
+ message("Saved "+rows.length+" entries to CrewView."+(result.changes.length?" "+result.changes.length+" simulator session(s) updated; old revisions replaced.":"")+(draft.length?" Unresolved drafts kept for correction.":""));
  dialog.close();window.dispatchEvent(new CustomEvent("crewview-training-updated",{detail:{month:targetMonth}}));
 }
 $("cv-training-commit").onclick=()=>commitDrafts(false);
