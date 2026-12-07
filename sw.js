@@ -1,4 +1,4 @@
-const CACHE = "crewview-calendar-text-v27";
+const CACHE = "crewview-android-ocr-v28";
 const PDF_MAIN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.min.mjs";
 const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.5.136/pdf.worker.min.mjs";
 const ASSETS = [
@@ -6,7 +6,7 @@ const ASSETS = [
   "./index.html",
   "./style.css?v=198",
   "./app.js?v=216",
-  "./training-mode.js?v=17",
+  "./training-mode.js?v=18",
   "./smart-ftl.js?v=6",
   "./quickcalc.html",
   "./quickcalc-native.js?v=2",
