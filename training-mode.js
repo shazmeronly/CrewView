@@ -113,8 +113,8 @@ function renderDraft(){
  const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Tap an activity only if you need to correct it.</small></div>':"";
  $("cv-training-draft").innerHTML=header+entries.map(({e,i,n})=>{
   const valid=validDraft(n),day=n.date?new Date(n.date+"T12:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}):"Date missing";
-  const timing=[n.report,n.end].filter(Boolean).join(" – ");
-  return '<details class="cvt-edit'+(valid?'':' cvt-invalid')+'" data-draft-index="'+i+'"><summary class="cvt-draft-summary"><span>'+esc(day)+'</span><b>'+esc(n.subject==="OFF"?"D":n.subject==="PUBLIC HOLIDAY"?"PH":n.subject||"Activity missing")+'</b><small>'+esc(valid?timing||"—":"Needs correction")+'</small></summary>'+
+  const timing=n.source==="Academy simulator"?[n.start,n.end].filter(Boolean).join(" – "):[n.report,n.end].filter(Boolean).join(" – ");
+  return '<details class="cvt-edit'+(valid?'':' cvt-invalid')+'" data-draft-index="'+i+'"><summary class="cvt-draft-summary"><span>'+esc(day)+'</span><b>'+esc(n.subject==="OFF"?"D":n.subject==="PUBLIC HOLIDAY"?"PH":n.subject||"Activity missing")+'</b><small>'+esc(valid?(n.source==="Academy simulator"?"SIM ":"")+ (timing||"—"):"Needs correction")+'</small></summary>'+
   '<div class="cvt-edit-head"><small>'+esc(e.fileName||"Imported activity")+'</small><button type="button" data-remove="'+i+'">Remove</button></div><div class="cvt-fields">'+[["date","Date","date"],["subject","Activity","text"],["report",e.reportCalculated?"Report (auto: SIM − 1h)"+(e.reportPreviousDay?" · previous day":""):"Report"+(e.reportPreviousDay?" · previous day":""),"time"],["start","Session start","time"],["end","End","time"],["instructor","Instructor","text"],["trainees","Trainees / training partners","text"],["venue","Venue / classroom","text"],["aircraft","Aircraft / simulator","text"],["slot","Slot","text"],["detail","Other notes","text"]].map(([k,label,type])=>'<label>'+label+'<input type="'+type+'" data-index="'+i+'" data-field="'+k+'" value="'+esc(e[k]||"")+'"></label>').join("")+'<label>Source<select data-index="'+i+'" data-field="source">'+["Academy ground","Academy simulator"].map(v=>'<option '+(e.source===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label></div></details>';
  }).join("");
  $("cv-training-commit").disabled=busy||!!pendingFiles.length||!draft.length;
@@ -212,10 +212,45 @@ function cardTextToRow(raw,date){
  const inst=raw.match(/INSTRUCTOR\s*[:;]?\s*([\s\S]*)/i);
  return {date,subject:matches.length?subject(matches[matches.length-1][0]):"",source:"Academy simulator",report:"",start:slot?clock(slot[1].replace(".",":")):t[0]||"",end:slot?clock(slot[2].replace(".",":")):t[1]||"",detail:"",instructor:inst?inst[1].replace(/\s+/g," ").trim():"",aircraft:/B737[- ]?800/i.test(raw)?"B737-800":"",slot:clean.match(/SLOT\s*(\d+)/)?.[1]||""};
 }
-async function calendarImageRows(file,worker,raw){
- const img=new Image(),url=URL.createObjectURL(file);
- try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
- const c=document.createElement("canvas"),scale=Math.min(1,2200/img.naturalWidth);c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+
+// Use one explicit canvas decode for the initial OCR and regional readers.
+// Keep original aspect ratio; do not let the browser choose an OCR image scale.
+async function decodedRosterImage(file){
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("Image could not be decoded. Try the original PNG or PDF."));img.src=url});
+  const ratio=Math.min(1,2200/img.naturalWidth,Math.sqrt(7000000/(img.naturalWidth*img.naturalHeight)));
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.naturalWidth*ratio));c.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+  const ctx=c.getContext("2d",{willReadFrequently:true});ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(img,0,0,c.width,c.height);return c;
+ }finally{URL.revokeObjectURL(url)}
+}
+async function readSimDay(c,q,worker){
+ const w=q.right-q.left+1,h=q.bottom-q.top+1;
+ const regions=[[-4,-.49,.24,.48],[-.035*w,-.62,.31,.61]];
+ const candidates=[];
+ for(const [dx,dy,ww,hh] of regions){
+  const a=cropCanvas(c,q.left+dx,q.top+dy*h,w*ww,h*hh,Math.max(4,Math.min(7,320/(w*ww))));
+  const ctx=a.getContext("2d"),p=ctx.getImageData(0,0,a.width,a.height);
+  for(let j=0;j<p.data.length;j+=4){const v=Math.min(p.data[j],p.data[j+1],p.data[j+2])<155?0:255;p.data[j]=p.data[j+1]=p.data[j+2]=v}ctx.putImageData(p,0,0);
+  await worker.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789"});
+  const raw=(await worker.recognize(a)).data.text.replace(/\s/g,"");
+  if(/^(?:0?[1-9]|[12]\d|3[01])$/.test(raw))candidates.push(Number(raw));
+ }
+ return candidates.length&&candidates.every(d=>d===candidates[0])?String(candidates[0]):"";
+}
+function reconcileSimCard(first,second){
+ const out={...first};
+ for(const k of ["subject","start","end"]){
+  if(!out[k]&&second[k])out[k]=second[k];
+  else if(out[k]&&second[k]&&out[k]!==second[k]){out[k]="";out.detail=[out.detail,"OCR disagreement for "+k+": "+first[k]+" / "+second[k]].filter(Boolean).join("; ");}
+ }
+ for(const k of ["instructor","aircraft","slot"])if(!out[k])out[k]=second[k]||"";
+ return out;
+}
+
+async function calendarImageRows(file,worker,raw,decoded){
+ const c=decoded||await decodedRosterImage(file);
+ {
  const cards=calendarBlocks(c);if(!cards.length)return [];
  const selected=$("cv-training-month").value,header=raw.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b/i);
  const month=header?dateISO("1 "+header[1]+" "+header[2]).slice(0,7):selected;
@@ -223,17 +258,19 @@ async function calendarImageRows(file,worker,raw){
  for(let i=0;i<cards.length;i++){
   const q=cards[i],w=q.right-q.left+1,h=q.bottom-q.top+1;
   message("Reading simulator card "+(i+1)+" of "+cards.length+"…");
-  await worker.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789"});
-  const dateCrop=cropCanvas(c,q.left-4,q.top-h*.43,w*.21,h*.42,4);
-  const d=(await worker.recognize(dateCrop)).data.text.trim().match(/\b(?:0?[1-9]|[12]\d|3[01])\b/);
+  const d=await readSimDay(c,q,worker);
   await worker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:""});
   const text=(await worker.recognize(cropCanvas(c,q.left+3,q.top+3,w-6,h-6,4,true))).data.text;
-  const row=cardTextToRow(text,d?dateISO(month+"-"+d[0].padStart(2,"0")):"");
+  const day=d?dateISO(month+"-"+d.padStart(2,"0")):"";
+  const first=cardTextToRow(text,day);
+  await worker.setParameters({tessedit_pageseg_mode:"11",tessedit_char_whitelist:""});
+  const again=(await worker.recognize(cropCanvas(c,q.left+2,q.top+2,w-4,h-4,5,true))).data.text;
+  const row=reconcileSimCard(first,cardTextToRow(again,day));
   // Keep partial cards editable; never fabricate missing dates, subjects or times.
   out.push(row);
  }
  return out;
- }finally{URL.revokeObjectURL(url)}
+ }
 }
 
 
@@ -348,11 +385,11 @@ async function repairGroundCells(canvas,geo,rows,worker){
  return out;
 }
 
-async function groundImageRows(file,worker){
+async function groundImageRows(file,worker,decoded){
  const url=URL.createObjectURL(file),img=new Image();
  try{
   await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
-  const c=document.createElement("canvas"),ratio=Math.min(1,2200/img.naturalWidth);c.width=Math.round(img.naturalWidth*ratio);c.height=Math.round(img.naturalHeight*ratio);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  const c=decoded||await decodedRosterImage(file);
   const geo=groundTableGeometry(c);if(!geo)return [];
   const {cols,top,end,boundaries}=geo,scale=Math.min(3,3300/(cols[6]-cols[0]));
   const composite=document.createElement("canvas");composite.width=Math.ceil((cols[6]-cols[0])*scale);composite.height=Math.ceil((end-top)*scale);
@@ -384,7 +421,7 @@ async function groundImageRows(file,worker){
 async function imageText(file,source="auto"){
  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
  const worker=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")message("Reading screenshot: "+Math.round(m.progress*100)+"%")}});
- try{const raw=(await worker.recognize(file)).data.text;let rows=[];const ground=source==="Academy ground"||/GROUND\s*SCHOOL|COURSE\s*SUBJECTS/i.test(raw);if(ground||source==="auto"){try{rows=await groundImageRows(file,worker)}catch(err){console.warn("Ground table recognition failed",err)}}if(!rows.length&&!ground&&source!=="Academy ground"){try{rows=await calendarImageRows(file,worker,raw)}catch(err){console.warn("Calendar block recognition failed",err)}}return {raw,rows}}finally{await worker.terminate()}
+ try{const c=await decodedRosterImage(file);await worker.setParameters({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""});const raw=(await worker.recognize(c)).data.text;let rows=[];const sim=source==="Academy simulator"||/FLIGHT\s*SIMULATOR\s*ROSTER|\b(?:FBS|FFS)\s*\d/i.test(raw);const ground=source==="Academy ground"||(!sim&&/GROUND\s*SCHOOL|COURSE\s*SUBJECTS/i.test(raw));if(!ground&&source!=="Academy ground"){try{rows=await calendarImageRows(file,worker,raw,c)}catch(err){console.warn("Calendar block recognition failed",err)}}if(!rows.length&&(ground||source==="auto"&&!sim)){try{rows=await groundImageRows(file,worker,c)}catch(err){console.warn("Ground table recognition failed",err)}}return {raw,rows,width:c.width,height:c.height}}finally{await worker.terminate()}
 }
 const style=document.createElement("style");style.textContent=
 "#cv-training{box-sizing:border-box;width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;overflow-x:hidden;border:1px solid #a8b7c9;border-radius:16px;padding:16px;color:#172b45;background:#fff;overflow:auto}#cv-training::backdrop{background:#0009}[data-theme=dark] #cv-training{background:#172334;color:#eef4ff;border-color:#425670}#cv-training h2,#cv-training h3{margin:0 0 8px}#cv-training button,#cv-training input,#cv-training select,#cv-training textarea{font:inherit;color:inherit;background:transparent;border:1px solid #8294aa;border-radius:8px;padding:8px;max-width:100%;box-sizing:border-box}#cv-training button{cursor:pointer}#cv-training button:disabled{opacity:.5}#cv-training .cvt-primary{background:#0b5cab;color:white;border-color:#0b5cab}#cv-training label{display:grid;gap:4px;font-size:12px}#cv-training .cvt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#cv-training .cvt-fields input{width:100%;min-width:0}#cv-training .cvt-edit,#cv-training .cvt-day{border:1px solid #8294aa66;border-radius:10px;padding:10px;margin:8px 0}#cv-training .cvt-edit-head,#cv-training .cvt-top{display:flex;align-items:center;justify-content:space-between;gap:8px}#cv-training .cvt-row{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 0;border-bottom:1px solid #8294aa44}#cv-training .cvt-row small{grid-column:1/-1}#cv-training .cvt-row span{font-size:11px;color:#6281a1}#cv-training em{font-size:11px;font-style:normal;color:#b76c00}#cv-training p{font-size:13px;margin:8px 0}#cv-training .cvt-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#cv-training summary{cursor:pointer;font-weight:bold}#cv-training-preview{max-width:100%;max-height:300px;object-fit:contain}#cv-training-status{min-height:18px}#cv-training textarea{width:100%;min-height:80px}#cv-training small{font-size:12px}#cv-training .cvt-upload{display:grid;gap:8px;margin:12px 0}#cv-training .cvt-upload-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}#cv-training .cvt-upload-buttons button{min-height:48px;font-size:16px;font-weight:600;white-space:normal}#cv-training input:not([type=file]),#cv-training textarea,#cv-training select{min-width:0;font-size:16px}#cv-training label{min-width:0}#cv-training [hidden]{display:none!important}#cv-training .cvt-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0}#cv-training .cvt-cell{min-width:0;min-height:49px;padding:3px;display:flex;flex-direction:column;align-items:stretch;gap:3px;font-size:11px;text-align:left;overflow:hidden}#cv-training .cvt-cell span{font-size:9px;line-height:1.15;padding:3px 2px;border-radius:3px;overflow-wrap:anywhere;color:white}#cv-training .cvt-sim{background:#b91c1c}#cv-training .cvt-ground{background:#0b5cab}#cv-training .cvt-off{background:#64748b}#cv-training .cvt-weekday{text-align:center;font-size:11px}#cv-training .cvt-file{border:1px solid #8294aa66;border-radius:8px;padding:8px;margin:5px 0;overflow-wrap:anywhere}#cv-training .cvt-file summary{font-size:13px}#cv-training .cvt-file-preview{max-width:100%;max-height:240px;object-fit:contain}";
@@ -416,7 +453,7 @@ function addExtracted(rows,fileName="",fileId=""){
  return added;
 }
 function renderFiles(){
- $("cv-training-files").innerHTML=batchFiles.map(f=>'<details class="cvt-file"><summary>'+esc(f.name)+' · '+esc(f.status)+'</summary>'+
+ $("cv-training-files").innerHTML=batchFiles.map(f=>'<details class="cvt-file"><summary>'+esc(f.name)+' · '+esc(f.status)+(f.dimensions?' · '+esc(f.dimensions):'')+'</summary>'+
  (f.url?'<img class="cvt-file-preview" src="'+esc(f.url)+'" alt="Source screenshot">':'')+
  (f.raw?'<label>Extracted text<textarea data-file-text="'+esc(f.id)+'">'+esc(f.raw)+'</textarea></label><button type="button" data-reparse="'+esc(f.id)+'" '+(busy?"disabled":"")+'>Extract edited text</button>':'')+
  (f.error?'<p>'+esc(f.error)+'</p>':'')+
@@ -498,8 +535,9 @@ async function processSelected(entries){
    message("Reading "+f.name+"…");
    try{
     if(!f.image&&!f.pdf)throw Error("Unsupported file type. Select a PDF or image.");
+    if(f.image&&globalThis.crypto?.subtle){const digest=await crypto.subtle.digest("SHA-256",await f.file.arrayBuffer());f.fingerprint=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");const old=batchFiles.filter(p=>p!==f&&p.fingerprint===f.fingerprint&&p.source===f.source);if(old.length){const ids=new Set(old.map(p=>p.id));draft=draft.filter(row=>!ids.has(row.fileId));for(const p of old)if(p.url)URL.revokeObjectURL(p.url);batchFiles=batchFiles.filter(p=>!ids.has(p.id));}}
     const result=f.image?await imageText(f.file,f.source):{raw:await pdfText(f.file),rows:[]};
-    f.raw=result.raw;
+    f.raw=result.raw;if(result.width)f.dimensions=result.width+" × "+result.height;
     if(f.pdf&&(f.source==="iFlight"||(/\bRoster\s*Report\b/i.test(f.raw)&&!/GROUND\s*SCHOOL|FLIGHT\s*SIMULATOR\s*ROSTER/i.test(f.raw))||(/\bFH\s*:\s*\d+:\d{2}/i.test(f.raw)&&/\bDH\s*:\s*\d+:\d{2}/i.test(f.raw)))){
      if(typeof window.crewViewImportOfficialPDF!=="function")throw Error("Official roster importer is not ready. Use normal PDF upload.");
      const imported=await window.crewViewImportOfficialPDF(f.file);f.status="iFlight imported"+(imported?.month?" · "+imported.month:"");continue;
