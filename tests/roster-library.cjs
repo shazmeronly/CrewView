@@ -28,6 +28,8 @@ const context=vm.createContext({
   officialDH:'20:00',
   officialRosterPeriod:{start:new Date(2026,8,1),end:new Date(2026,8,30),startText:'01-Sep-2026',endText:'30-Sep-2026',key:'2026-09'},
   rosterTimeBasis:'SLT',
+  rosterCrewType:'pilot',
+  academyVirtualMonths:library=>library, // No academy records in this fixture.
   applyRosterSnapshot:()=>true
 });
 vm.runInContext(block,context);

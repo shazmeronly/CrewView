@@ -1,0 +1,21 @@
+{
+  "name": "crewview-ios",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "sync": "npm run build && cap sync ios",
+    "test": "npm run build && node test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
+    "pdfjs-dist": "4.5.136"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}
