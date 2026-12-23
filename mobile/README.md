@@ -45,3 +45,37 @@ for the tested workflows. npm and SwiftPM may need network access at build time.
 The CLI chain uses plist 3.1.1. GHSA-rwwr-mcmf-whxp flags versions below
 5.0.1 for binary parsing. The installed parser uses XML DOM. Avoid untrusted
 build inputs and recheck upstream compatibility before CI. No forced overrides.
+
+## Phase 4 • CrewView 1.0.0 (2)
+
+The shared App scheme produces CrewView.app. Swift handles the PDF picker
+(Files or iCloud Drive), export sheet, and Application Support file. Selected
+batches and saved data are limited to 32 MiB each. The mixed photos/PDF
+control retains the WebView picker. The dedicated PDF controls use UIKit.
+The store is local to this installation. First launch migrates known keys
+from this app's WebView, never Safari, and verifies the file before cleanup.
+Data > Share backup exports unencrypted JSON. Keep it private. Restore
+replaces existing records. Delete removes managed records and preferences,
+leaving external copies and the public airport cache alone.
+
+Run npm test, npm run sync, then python offline.py and python bridge_test.py
+on Linux. The latter emulates the native message handler. The manual
+Codemagic simulator workflow is unsigned and does not publish.
+
+### Native acceptance checks
+
+1. Launch a Debug build in Appetize. Check the label CrewView. On a fresh
+   install tap Load demo roster, accept replacement of January 2030, and
+   check 31 days, MH144 and the intentional 02:05 vs 02:00 source notice.
+   Export PDF and check that cancelling the sheet leaves the roster intact.
+2. Rotate, test the keyboard with an edited cell and training fields, then
+   relaunch and check persistence. Check light and dark appearance, notch,
+   home indicator and small-screen controls.
+3. On an iPhone test local and cloud-only documents, multi-select, cancellation,
+   invalid inputs, training PDF and screenshot imports. Share to Files and
+   reopen the exported PDF. Check iPad popover positioning where applicable.
+4. Upgrade over the earlier app without uninstalling. Verify rosters and
+   training, share a backup, try a corrupt copy, then delete and restore the
+   fictional records. Verify data after terminating and reopening the app.
+5. Verify the Release build excludes the demo and debug flag. Complete
+   signing, privacy review and device checks before TestFlight distribution.

@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {openStore} from './store.mjs';
+const training='crewview-training-v1', roster='crewview-roster-cache-v1';
+const record=JSON.stringify({rows:[{item:'MH144',date:'02-Jan-2030'}]});
+const events=JSON.stringify({events:[{date:'2030-01-01',subject:'PERFORMANCE'}],choices:{}});
+const old=new Map([[training,events],[roster,record],['unrelated','leave alone']]);
+const legacy={getItem:key=>old.get(key)??null,removeItem:key=>old.delete(key)};
+let disk='', fail=true, warning, corrupt=false;
+const call=async(action,text)=>{
+  if(action==='load') return disk;
+  if(fail) throw Error('Write failed');
+  if(action==='erase') disk='';
+  else if(action==='save') disk=corrupt?'bad':text;
+  else assert.fail(action);
+};
+const start=()=>openStore(call,legacy,value=>warning=value);
+await assert.rejects(start(),/Write failed/);
+assert.equal(old.get(training),events);
+corrupt=true;fail=false;
+await assert.rejects(start());
+assert.equal(old.get(roster),record);
+await assert.rejects(start());
+assert.equal(disk,'bad');
+disk='';corrupt=false;
+let store=await start();
+assert.equal(old.size,1);
+assert.equal(old.get('unrelated'),'leave alone');
+assert.equal(store.getItem(training),events);
+assert.equal(store.getItem(roster),record);
+const backup=store.backup();
+old.set(training,'stale');
+store=await start();
+assert.equal(store.getItem(training),events);
+for(const value of ['{',backup.replace('"version":1','"version":9'),
+  backup.replace('crewview-training-v1','unknown'),backup.replace('MH144','<script>'),
+  backup.replace('events','malformed')]) {
+  await assert.rejects(store.replace(value,()=>true));
+  assert.equal(disk,backup);
+}
+await store.replace(null,()=>false);
+assert.equal(disk,backup);
+fail=true;
+store.setItem('crewview-theme','dark');
+await assert.rejects(store.flush());
+assert(warning);
+assert.equal(disk,backup);
+fail=false;
+store.removeItem(training);
+store.setItem('crewview-theme','light');
+await store.flush();
+assert(!warning);
+assert.equal((await start()).getItem(training),null);
+await store.replace(backup,()=>true);
+store=await start();
+assert.equal(store.getItem(training),events);
+await store.replace(null,()=>true);
+store=await start();
+assert.equal(store.getItem(roster),null);
+assert.equal(store.getItem(training),null);
+assert.equal(old.get('unrelated'),'leave alone');
+console.log('PASS migration, corrupt data, consent, failed writes, persistence, restore and erase');

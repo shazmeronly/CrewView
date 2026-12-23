@@ -37,6 +37,8 @@ for (const file of ['quickcalc.html','quickcalc-native.js']) {
   const generated = readFileSync('www/'+file,'utf8');
   assert(generated.includes("fetch('./data/airports.csv'"));
   assert.equal(generated.replaceAll('world-20261207','world-v1')
+    .replace('Worldwide airport data is included with CrewView.', 'Worldwide airport data loads when online and is saved for later offline use.')
+    .replace('Copy unavailable. Select the text and tap Copy.', 'Copy unavailable; use your browser sharing options.')
     .replace('./data/airports.csv','https://raw.githubusercontent.com/mborsetti/airportsdata/main/airportsdata/airports.csv')
     .replace('reopen CrewView to retry.', 'reconnect once to load all worldwide airports.'),source);
 }
@@ -48,3 +50,14 @@ for (const file of ['eng.traineddata','worker.min.js','tesseract.min.js',
                     'tesseract-core-lstm.wasm.js','tesseract-core-simd-lstm.wasm.js'])
   assert(readFileSync('www/ocr/'+file).length > 10000,file);
 console.log('PASS: airport snapshot, attribution, QuickCalc equivalence, offline paths and OCR assets');
+run(['native/store.test.mjs']);
+const native = readFileSync('ios/App/App/CrewViewController.swift','utf8');
+const demo = readFileSync('fictional.pdf').toString('base64');
+assert(native.includes(demo));
+const release = native.replace(/#if DEBUG[\s\S]*?#endif/g,'');
+assert(!release.includes(demo) && !release.includes('crewDebugBuild'));
+assert(!existsSync('www/fictional.pdf'));
+assert.equal(project.split('PRODUCT_NAME = CrewView;').length,3);
+assert(project.includes('CrewViewController.swift in Sources'));
+assert(readFileSync('ios/App/App/SceneDelegate.swift','utf8').includes('CrewViewController()'));
+console.log('PASS: demo fixture and debug guards, native product and scene registration');

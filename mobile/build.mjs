@@ -65,3 +65,49 @@ for (const file of ['quickcalc-native.js','quickcalc.html']) {
   const path = 'www/'+file;
   writeFileSync(path,readFileSync(path,'utf8').replaceAll('world-v1','world-20261207').replaceAll('reconnect once to load all worldwide airports.', 'reopen CrewView to retry.'));
 }
+
+// The website remains the source of truth. Load it only after native storage
+// is ready; fall back to the browser store for the Linux regression suite.
+for(const file of ['ios.mjs','store.mjs','ios.css']) copyFileSync('native/'+file,'www/'+file);
+replaceOnce('index.html','</head>','<link rel="stylesheet" href="ios.css"></head>');
+replaceOnce('index.html','<main>', '<main inert id="ios-root">');
+replaceOnce('index.html','<header>',`<div hidden id="ios-warning" role="alert"></div>
+<button id="ios-retry" hidden>Retry</button>
+<dialog id="ios-panel" aria-label="CrewView data">
+<h2>CrewView data</h2>
+<p>Backups include personal roster details, training, duty records and settings. Save the unencrypted JSON file somewhere private. Restore only your own trusted backups.</p>
+<button class="btn primary" id="ios-backup">Share backup</button>
+<button class="btn secondary" id="ios-restore">Restore from Files</button>
+<button class="btn" id="ios-erase">Delete all local data</button>
+<button class="btn secondary" id="ios-close">Done</button></dialog>
+<header>`);
+replaceOnce('index.html','<div class="header-actions">','<div class="header-actions"><button hidden id="ios-data" aria-label="Manage CrewView data">Data</button>');
+const scripts=html.match(/<script type="module" src="app.js[^]*?smart-ftl.js[^<]*<\/script>/)[0];
+replaceOnce('index.html',scripts,'<script type="module" src="ios.mjs"></script>');
+replaceOnce('index.html','The file is processed inside your browser. It is not uploaded anywhere.',
+  'Choose a PDF from Files or iCloud Drive. CrewView reads it on this device.');
+replaceOnce('index.html','Tap “Save PDF”. In the iPhone preview, use Share and choose “Save to Files”.',
+  'Tap “Export PDF”, then choose Save to Files, AirDrop or another share option.');
+replaceOnce('training-mode.js','Screenshots are read in your browser; OCR downloads its engine and language data on first use.',
+  'CrewView reads screenshots offline on this device.');
+replaceOnce('training-mode.js','Keep this tab open','Keep CrewView open');
+replaceOnce('app.js','let shared=false;', 'if(window.crewSharePDF){ await window.crewSharePDF(blob); return; }\n    let shared=false;');
+for(const file of ['index.html','training-mode.js','app.js']) {
+  const path='www/'+file;
+  const source=readFileSync(path,'utf8')
+    .replaceAll('uploaded PDF','imported PDF').replaceAll('uploaded roster','imported roster')
+    .replace('Upload your current','Import your current').replace('Upload Roster','Import Roster')
+    .replace('Upload roster','Import roster').replace('Upload Photos','Choose Photos')
+    .replace('Upload PDF','Choose PDF').replace('upload more','add more').replace('PDF upload','PDF import');
+  writeFileSync(path,source);
+}
+for (const file of ['quickcalc-native.js','quickcalc.html']) {
+  replaceOnce(file,'Worldwide airport data loads when online and is saved for later offline use.',
+    'Worldwide airport data is included with CrewView.');
+  replaceOnce(file,'Copy unavailable; use your browser sharing options.',
+    'Copy unavailable. Select the text and tap Copy.');
+}
+
+// Scope the storage adapter to each script; keep the shared functions intact.
+writeFileSync('www/app.js','const localStorage=window.crewStore;\n'+readFileSync('www/app.js','utf8'));
+replaceOnce('training-mode.js','"use strict";','"use strict";\nconst localStorage=window.crewStore;');

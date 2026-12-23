@@ -1,0 +1,22 @@
+body { padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+#ios-panel { width:min(90vw,360px); max-height:calc(var(--crew-height,100dvh) - 56px);
+  overflow:auto; color:#132e50; border:0; border-radius:18px; padding:20px; background:#f5f8fc; }
+#ios-panel::backdrop {background:#06193588}
+#ios-panel button {width:100%;margin-top:10px;min-height:44px}
+#ios-panel p {font-size:14px;line-height:1.4}
+#ios-erase {color:#ae2227;background:white}
+#ios-data {font:600 12px -apple-system,sans-serif; color:white;background:#ffffff17;
+  border:1px solid #ffffff60; border-radius:9px;padding:8px 6px}
+#ios-data[hidden],#ios-warning[hidden],#ios-retry[hidden]{display:none!important}
+#ios-warning {position:sticky; top:env(safe-area-inset-top);z-index:10001;background:#fff2db;color:#8b3400;padding:12px}
+#ios-demo {margin:8px auto;display:block}
+dialog[open] {max-height:calc(var(--crew-height,100dvh) - env(safe-area-inset-top) - 32px)!important;overflow-y:auto}
+input,textarea,[contenteditable] {scroll-margin-block:90px}
+@media print {#ios-data,#ios-demo,#ios-panel {display:none!important}}
+@media(max-width:400px) {
+  body.roster-loaded > header .header-row {flex-wrap:wrap}
+  body.roster-loaded > header .header-actions {margin-left:auto}
+}
+@media(max-width:360px) {
+  body > header .header-row {flex-wrap:wrap}
+}

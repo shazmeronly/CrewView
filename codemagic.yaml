@@ -37,12 +37,15 @@ workflows:
       - name: Verify and package the simulator app
         script: |
           set -eu
-          app="$CM_BUILD_DIR/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
-          test -x "$app/App"
+          app="$CM_BUILD_DIR/DerivedData/Build/Products/Debug-iphonesimulator/CrewView.app"
+          test -x "$app/CrewView"
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = CrewView
+          test "$(plutil -extract CFBundleName raw "$app/Info.plist")" = CrewView
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 2
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.shazmeronly.crewview
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
           test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphonesimulator
-          for file in index.html pdf/pdf.worker.min.mjs ocr/eng.traineddata data/airports.csv; do
+          for file in ios.mjs store.mjs ios.css index.html pdf/pdf.worker.min.mjs ocr/eng.traineddata data/airports.csv; do
             test -s "$app/public/$file"
           done
           ditto -c -k --keepParent "$app" "$CM_BUILD_DIR/artifacts/CrewView-Simulator.zip"

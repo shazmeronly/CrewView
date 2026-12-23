@@ -22,6 +22,7 @@ with sync_playwright() as pw:
         page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
         page.goto(origin + entry)
         if entry == '/':
+            page.wait_for_selector("#ios-root:not([inert])",state="attached",timeout=5000)
             page.locator('#pdfInput').set_input_files('fictional.pdf')
             expect(page.locator('#status')).to_contain_text('31 calendar days')
             page.reload()
