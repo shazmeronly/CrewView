@@ -1,0 +1,51 @@
+# Manual builds only. No signing credentials or publishing integrations.
+workflows:
+  ios-simulator:
+    name: CrewView unsigned iOS Simulator
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      node: 24
+    scripts:
+      - name: Require the isolated iOS branch
+        script: |
+          set -eu
+          if [ "${CM_BRANCH:-}" != "ios-capacitor" ]; then
+            echo "Select ios-capacitor for this workflow." >&2
+            exit 1
+          fi
+      - name: Test CrewView and sync local web assets
+        script: |
+          set -eu
+          cd "$CM_BUILD_DIR/mobile"
+          npm ci --ignore-scripts --no-audit
+          npm test
+          npm run sync
+      - name: Resolve Swift packages and compile for Simulator
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/mobile/ios/App"
+          mkdir -p "$CM_BUILD_DIR/artifacts"
+          xcodebuild -version
+          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "$CM_BUILD_DIR/artifacts/xcodebuild.log"
+      - name: Verify and package the simulator app
+        script: |
+          set -eu
+          app="$CM_BUILD_DIR/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          test -x "$app/App"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.shazmeronly.crewview
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.0
+          test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphonesimulator
+          for file in index.html pdf/pdf.worker.min.mjs ocr/eng.traineddata data/airports.csv; do
+            test -s "$app/public/$file"
+          done
+          ditto -c -k --keepParent "$app" "$CM_BUILD_DIR/artifacts/CrewView-Simulator.zip"
+    artifacts:
+      - artifacts/CrewView-Simulator.zip
+      - artifacts/xcodebuild.log
