@@ -253,7 +253,7 @@ function cropCanvas(source,x,y,w,h,scale,invert=false){
  x=Math.max(0,Math.floor(x));y=Math.max(0,Math.floor(y));w=Math.min(source.width-x,Math.ceil(w));h=Math.min(source.height-y,Math.ceil(h));
  const c=document.createElement("canvas");c.width=Math.max(1,w*scale);c.height=Math.max(1,h*scale);
  const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,x,y,w,h,0,0,c.width,c.height);
- if(invert){const d=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const a=d.data[i],b=d.data[i+1],z=d.data[i+2];const v=Math.max(0,Math.min(255,255-(Math.min(b,z)-35)*1.4));d.data[i]=d.data[i+1]=d.data[i+2]=v}ctx.putImageData(d,0,0)}
+ if(invert){const d=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const a=d.data[i],b=d.data[i+1],z=d.data[i+2];const blueCard=a<95&&b>=35&&b<145&&z>135&&z>b*1.15&&z>a*2.5;const v=blueCard?255:Math.max(0,Math.min(255,255-(Math.min(b,z)-35)*1.4));d.data[i]=d.data[i+1]=d.data[i+2]=v}ctx.putImageData(d,0,0)}
  return c;
 }
 function cardTextToRow(raw,date){
