@@ -227,11 +227,13 @@ function loadScript(url){return new Promise((resolve,reject)=>{const s=document.
 function calendarBlocks(canvas){
  const {width:w,height:h}=canvas, pix=canvas.getContext("2d").getImageData(0,0,w,h).data;
  const red=(x,y)=>{const i=(y*w+x)*4;return pix[i]>105&&pix[i]>pix[i+1]*1.65&&pix[i]>pix[i+2]*1.55&&pix[i+1]<115};
- // Sample rows and find contiguous red cards, allowing small gaps from white text.
+ // FSTD/LST simulator sessions are blue; dark-navy navigation is excluded.
+ const blue=(x,y)=>{const i=(y*w+x)*4;return pix[i]<95&&pix[i+1]>=35&&pix[i+1]<145&&pix[i+2]>135&&pix[i+2]>pix[i+1]*1.15&&pix[i+2]>pix[i]*2.5};
+ // Sample rows for red FFS/UPRT and blue FSTD/LST cards.
  const bands=[];let band=null;
  for(let y=0;y<h;y+=2){
   let runs=[],start=-1,last=-1;
-  for(let x=0;x<w;x+=2)if(red(x,y)){
+  for(let x=0;x<w;x+=2)if(red(x,y)||blue(x,y)){
    if(start<0||x-last>Math.max(8,w*.007)){if(start>=0)runs.push([start,last]);start=x}last=x;
   }
   if(start>=0)runs.push([start,last]);
@@ -264,6 +266,41 @@ function cardTextToRow(raw,date){
  const inst=raw.match(/INSTRUCTOR\s*[:;]?\s*([\s\S]*)/i);
  return {date,subject:activity,source:"Academy simulator",report:"",start:slot?clock(slot[1].replace(".",":")):t[0]||"",end:slot?clock(slot[2].replace(".",":")):t[1]||"",detail:"",instructor:inst?inst[1].replace(/\s+/g," ").trim():"",aircraft:/B737[- ]?800/i.test(raw)?"B737-800":"",slot:clean.match(/SLOT\s*(\d+)/)?.[1]||""};
 }
+// Academy calendars show grey dates belonging to adjacent months.
+// A card must occupy its day-of-week column for the selected month:
+// Dec 30 is Wednesday, while a false "Jan 30" would be Saturday.
+function selectCalendarMonthCards(entries,month){
+ const m=String(month||"").match(/^(\d{4})-(\d{2})$/);
+ if(!m||entries.length<4)return entries;
+ const year=Number(m[1]),mon=Number(m[2]);
+ const valid=entries.map((entry,index)=>{
+  const day=Number(String(entry.row?.date||"").slice(8,10));
+  const maximum=new Date(year,mon,0).getDate();
+  if(!Number.isInteger(day)||day<1||day>maximum)return null;
+  const weekday=(new Date(year,mon-1,day).getDay()+6)%7;
+  return {index,weekday,x:entry.card.left};
+ }).filter(Boolean);
+ if(valid.length<4)return entries;
+ const pitches=[];
+ for(let i=0;i<valid.length;i++)for(let j=i+1;j<valid.length;j++){
+  const diff=valid[i].weekday-valid[j].weekday;
+  if(!diff)continue;
+  const pitch=(valid[i].x-valid[j].x)/diff;
+  if(pitch>25&&pitch<900)pitches.push(pitch);
+ }
+ if(pitches.length<3)return entries;
+ const median=items=>{
+  const sorted=[...items].sort((a,b)=>a-b);
+  return sorted[Math.floor(sorted.length/2)];
+ };
+ const pitch=median(pitches);
+ const firstColumn=median(valid.map(item=>item.x-item.weekday*pitch));
+ const tolerance=Math.max(18,pitch*.22);
+ return entries.filter((entry,index)=>{
+  const found=valid.find(item=>item.index===index);
+  return !found||Math.abs(found.x-(firstColumn+found.weekday*pitch))<=tolerance;
+ });
+}
 async function calendarImageRows(file,worker,raw){
  const img=new Image(),url=URL.createObjectURL(file);
  try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
@@ -282,9 +319,9 @@ async function calendarImageRows(file,worker,raw){
   const text=(await worker.recognize(cropCanvas(c,q.left+3,q.top+3,w-6,h-6,4,true))).data.text;
   const row=cardTextToRow(text,d?dateISO(month+"-"+d[0].padStart(2,"0")):"");
   // Keep partial cards editable; never fabricate missing dates, subjects or times.
-  out.push(row);
+  out.push({row,card:q});
  }
- return out;
+ return selectCalendarMonthCards(out,month).map(entry=>entry.row);
  }finally{URL.revokeObjectURL(url)}
 }
 
