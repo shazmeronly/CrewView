@@ -156,7 +156,7 @@ function renderDraft(){
  const ground=entries.filter(x=>x.n.source==="Academy ground"&&!["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
  const sim=entries.filter(x=>x.n.source==="Academy simulator").length;
  const off=entries.filter(x=>["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
- const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Tap an activity only if you need to correct it.</small></div>':"";
+ const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Simulator times: session start–end · R = report time (automatically 1h earlier). Tap an activity if you need to correct it.</small></div>':"";
  $("cv-training-draft").innerHTML=header+entries.map(({e,i,n})=>{
   const id=simRevisionKey(n),ambiguous=conflicts.has(id),previous=id?data.events.filter(x=>simRevisionKey(x)===id):[],updated=validDraft(n)&&!ambiguous&&previous.some(x=>key(x)!==key(n)||n.instructor&&x.instructor!==n.instructor)||validDraft(n)&&!ambiguous&&previous.length>1;
   const valid=validDraft(n)&&!ambiguous,day=n.date?new Date(n.date+"T12:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}):"Date missing";
