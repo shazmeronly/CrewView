@@ -220,11 +220,13 @@ function saveRosterSnapshot(rows){
   const snapshot=buildRosterSnapshot(rows);
   const key=snapshot.monthKey || snapshotMonthKey(snapshot);
   if(!key){
+    if(window.cvStore)return window.cvStore.save(key,snapshot)||null;
     mirrorLegacyRoster(snapshot);
     return snapshot;
   }
 
   snapshot.monthKey=key;
+  if(window.cvStore&&!window.cvStore.save(key,snapshot))return null;
   const library=loadRosterLibrary();
   library.rosters[key]=snapshot; // A newer revision replaces only this month.
   library.activeKey=key;
@@ -5545,7 +5547,7 @@ async function parsePDF(file){
   if(finalDH) officialDH=finalDH[1];
 
   setRows(allRows);
-  saveRosterSnapshot(allRows);
+  if(!saveRosterSnapshot(allRows)){location.reload();return;}
   updateRosterSourceNote();
 
   const validation=validateKnownRoster(allRows,sourceEvidence);
@@ -7769,6 +7771,7 @@ $("#clearBtn")?.addEventListener("click",event=>{
   event.preventDefault();
 
   const removedKey=activeRosterKey;
+  if(window.cvStore&&!window.cvStore.clear(removedKey))return;
   const fallback=clearRosterSnapshot();
   if(fallback){
     applyRosterSnapshot(fallback,{

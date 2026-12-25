@@ -29,3 +29,12 @@ body:has(#cvAccess[open]) {overflow:hidden}
 @media print {#cvAccount,#cvAccess {display:none!important}}
 @media(max-width:500px){header .crewview-brand-copy p{display:none}}
 #cvAccess #cvTitle{outline:none}
+#cvCloud{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;padding:8px 12px;background:#eaf4ff;color:#164566;font:600 13px/1.4 system-ui}
+#cvCloud button{min-height:36px;padding:6px 11px;width:auto;background:#155bb6;color:#fff;border:0;border-radius:9px;font:inherit}
+[data-theme=dark] #cvCloud{background:#11273e;color:#bcdaff}
+@media print{#cvCloud{display:none}}
+#cvHistory{max-width:min(90vw,440px);max-height:80dvh;border:0;border-radius:18px;color:#163755;background:#f4f8fc;padding:20px}
+#cvHistory::backdrop{background:#061828bf}
+#cvHistory button{border:0;background:#155bb6;color:white;padding:12px;border-radius:10px;margin-bottom:8px}
+#cvHistory div button{display:block;width:100%;text-align:left}
+[data-theme=dark] #cvHistory{background:#102539;color:white}

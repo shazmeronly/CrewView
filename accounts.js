@@ -29,7 +29,7 @@
   const badLink = params.has('error') || /(?:^#|&)error=/.test(location.hash)
   if(code || badLink) history.replaceState(null,'','/')
   let auth, user, busy=false, page, recovery=false
-  const privacy = 'Saved rosters stay on this device. Anyone using this browser can open them, even after you sign out.'
+  const privacy = 'Signed-in rosters and settings sync automatically. Offline copies stay in this browser. Use a trusted device. Guests save locally only.'
   const titles = {welcome:'Your roster, your time.',login:'Welcome back',signup:'Create your account',
     forgot:'Reset your password',reset:'Choose a new password',profile:'Your profile',sent:'Check your email',checking:'Checking your link…'}
   const button = (action,label,kind='link') => '<button type="button" data-action="'+action+'" class="'+kind+'">'+label+'</button>'
@@ -87,10 +87,14 @@
   }
   function close(){
     if(!user)localStorage.setItem(guest,'yes')
+    if(user?.id!==window.cvIdentity)return location.reload()
     dialog.close()
   }
   function setUser(next){
     user=next
+    if(user?.id!==window.cvIdentity){
+      if(!user||!busy){document.documentElement.style.visibility='hidden'; location.reload()}
+    }
     account.classList.toggle('signed',!!user)
     account.title=user?'Your profile':'Account'
     if(user)localStorage.removeItem(guest)
@@ -129,7 +133,7 @@
     if(action==='close')return close()
     if(action==='theme'){
       const theme=document.documentElement.dataset.theme==='dark'?'light':'dark'
-      localStorage.setItem('crewview-theme',theme)
+      window.cvStore.setItem('crewview-theme',theme)
       document.documentElement.dataset.theme=theme
       document.querySelectorAll('#themeToggle,#calendarThemeButton').forEach(el=>el.setAttribute('aria-checked',String(theme==='dark')))
       e.target.textContent=theme==='dark'?'Light':'Dark'
@@ -190,14 +194,16 @@
   }
   if(!localStorage.getItem(guest)&&!storage.getItem(sessionKey))show('welcome')
   if(!window.supabase){show('welcome');offline();return}
-  auth=window.supabase.createClient(config.url,config.key,{auth:{
+  const client=window.supabase.createClient(config.url,config.key,{auth:{
     flowType:'pkce',detectSessionInUrl:false,storage,storageKey:sessionKey
-  }}).auth
+  }})
+  auth=client.auth
   auth.onAuthStateChange((event,session)=>{
     setUser(session?.user)
     if(!busy&&dialog.open&&event==='SIGNED_OUT')show('welcome')
     if(!busy&&dialog.open&&event==='SIGNED_IN'&&page==='sent')show('profile')
   })
+  if(!code&&!badLink)window.cvCloudStart(client)
   if(badLink)show('login','This link is invalid or expired. Request a new one.')
   else if(code){
     show('checking')
