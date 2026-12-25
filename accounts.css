@@ -1,0 +1,31 @@
+#cvAccount {background:transparent;border:1px solid #ffffff73;border-radius:50%;color:white;display:grid;place-items:center;width:36px;height:36px;padding:0;position:relative;flex:none}
+#cvAccount.signed:after {content:"";position:absolute;bottom:0;right:0;background:#48eac3;border:2px solid #153b62;border-radius:50%;width:9px;height:9px}
+#cvAccess {--paper:#fff;--text:#102d49;--detail:#516880;--edge:#c8d6e2;--action:#095db3;--on:#fff;color-scheme:light;position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:92dvh;overscroll-behavior:contain;border:0;border-radius:24px;box-shadow:0 22px 90px #00112755;padding:0;background:var(--paper);color:var(--text);text-align:left}
+html[data-theme=dark] #cvAccess {--paper:#0e2134;--text:#f6faff;--detail:#adc1d7;--edge:#405970;--action:#8acaff;--on:#09203b;color-scheme:dark}
+#cvAccess::backdrop {background:#061e38b8;backdrop-filter:blur(12px)}
+body:has(#cvAccess[open]) {overflow:hidden}
+#cvAccess .cvSky {position:relative;isolation:isolate;display:flex;align-items:flex-start;padding:25px 6%;height:clamp(92px,17vh,154px);font-size:23px;font-weight:800;letter-spacing:-1px;color:white;background:linear-gradient(158deg,#062b56 8%,#1965a6 52%,#fab87c 86%)}
+#cvAccess .cvSky b {color:#98dcff}
+#cvAccess .cvSky img {height:32px;width:32px;margin:-3px 7px 0 0}
+#cvAccess .cvSky svg {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#cvAccess form {padding:22px 7% 24px;display:grid;gap:12px}
+#cvAccess h2 {font-size:26px;line-height:1.15;letter-spacing:-.9px;margin:0}
+#cvAccess p,#cvAccess small {margin:0;color:var(--detail);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+#cvAccess small {font-size:12px;text-align:center}
+#cvAccess label {display:grid;gap:6px;font-size:14px;font-weight:600}
+#cvAccess input:not([type=checkbox]),#cvAccess select,#cvAccess button {border-radius:12px;padding:0 12px;min-height:46px;border:1px solid var(--edge);background:transparent;color:inherit;font:inherit;font-size:16px;width:100%;min-width:0}
+#cvAccess button {font-weight:650;cursor:pointer}
+#cvAccess .primary {background:var(--action);color:var(--on);border:none}
+#cvAccess .link,#cvAccess .exit {padding:0;border:0;min-height:36px;font-size:14px;color:var(--action)}
+#cvAccess .exit {border-top:1px solid var(--edge);border-radius:0;padding-top:12px}
+#cvAccess .theme {margin-left:auto;margin-top:-9px;min-height:34px;width:auto;color:white;background:#082d56bb;font-size:13px;border-color:#ffffff59;border-radius:30px}
+#cvAccess .cvPair,#cvAccess .cvPair label {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+#cvAccess .cvPair button {width:auto;font-size:13px}
+#cvAccess input[type=checkbox] {width:18px;height:18px;margin:0}
+#cvAccess [role=status] {font-size:14px;color:var(--action);line-height:1.45}
+#cvAccess [role=status]:empty {display:none}
+#cvAccess[aria-busy] button {pointer-events:none;opacity:.58}
+@media(max-width:380px){body > header .header-actions{gap:3px!important}#cvAccount{width:30px;height:30px}}
+@media print {#cvAccount,#cvAccess {display:none!important}}
+@media(max-width:500px){header .crewview-brand-copy p{display:none}}
+#cvAccess #cvTitle{outline:none}

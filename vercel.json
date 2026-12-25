@@ -1,5 +1,9 @@
 {
-  "git": { "deploymentEnabled": { "ios-capacitor": false } },
+  "git": {
+    "deploymentEnabled": {
+      "ios-capacitor": false
+    }
+  },
   "cleanUrls": true,
   "trailingSlash": false,
   "headers": [
@@ -12,5 +16,8 @@
         }
       ]
     }
-  ]
+  ],
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci --ignore-scripts --omit=optional",
+  "outputDirectory": "dist"
 }

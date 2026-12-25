@@ -390,7 +390,7 @@ function applyOnePageFit(){
   stage.style.height="auto";
   if(!fitEnabled){
     $("#tableWrap").style.overflow="auto";
-    $("#fitBtn").textContent="Fit One Page";
+    if ($("#fitBtn")) $("#fitBtn").textContent="Fit One Page";
     return;
   }
   $("#tableWrap").style.overflow="hidden";
@@ -400,7 +400,7 @@ function applyOnePageFit(){
     const scale=Math.min(1, available/natural);
     stage.style.transform=`scale(${scale})`;
     stage.style.height=`${stage.scrollHeight*scale}px`;
-    $("#fitBtn").textContent="Full Size";
+    if ($("#fitBtn")) $("#fitBtn").textContent="Full Size";
   });
 }
 
