@@ -23,6 +23,9 @@ function subject(s){const t=String(s||"").trim().toUpperCase().replace(/\s+/g," 
  if(/^PERF(?:ORMANCE)?$/.test(t))return "PERFORMANCE";
  if(/^(?:D|DO\d?|OFF(?: DAY)?)$/.test(t))return "OFF";
  if(t==="PH")return "PUBLIC HOLIDAY";
+ const uprt=t.match(/\bUPRT\s*([1-4])\s*(?:&|AND|\+|\/)\s*([1-4])\b/);
+ if(uprt)return "UPRT "+uprt[1]+"&"+uprt[2];
+ if(/\bLST\b/.test(t))return "LST";
  const sim=t.match(/\b(FBS|FFS|EDTO|LVO|RHS)\s*[-#]?\s*(\d+)\b/);
  return sim?sim[1]+" "+sim[2]:t;
 }
@@ -55,7 +58,7 @@ function key(e){return [e.source,e.date,e.subject,e.report,e.start,e.end].join("
 // Do not infer cancellation from missing rows in a screenshot.
 function simRevisionKey(e){
  const d=dateISO(e.date),a=subject(e.subject);
- return e.source==="Academy simulator"&&d&&/^(?:FBS|FFS|EDTO|LVO|RHS) \d+$/.test(a)?[e.source,d.slice(0,7),a].join("|"):"";
+ return e.source==="Academy simulator"&&d&&/^(?:(?:FBS|FFS|EDTO|LVO|RHS) \d+|UPRT [1-4]&[1-4]|LST)$/.test(a)?[e.source,d.slice(0,7),a].join("|"):"";
 }
 function sameSimSchedule(a,b){return a.date===b.date&&a.start===b.start&&a.end===b.end&&(!a.report||!b.report||a.report===b.report||a.reportCalculated||b.reportCalculated)}
 function revisionConflicts(rows){
@@ -153,11 +156,13 @@ function renderDraft(){
  const ground=entries.filter(x=>x.n.source==="Academy ground"&&!["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
  const sim=entries.filter(x=>x.n.source==="Academy simulator").length;
  const off=entries.filter(x=>["OFF","PUBLIC HOLIDAY"].includes(x.n.subject)).length;
- const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Tap an activity only if you need to correct it.</small></div>':"";
+ const header=entries.length?'<div class="cvt-preview-header"><b>Import preview</b><small>'+ground+' ground school · '+sim+' simulator · '+off+' off / PH</small><small>Simulator times: session start–end · R = report time (automatically 1h earlier). Tap an activity if you need to correct it.</small></div>':"";
  $("cv-training-draft").innerHTML=header+entries.map(({e,i,n})=>{
   const id=simRevisionKey(n),ambiguous=conflicts.has(id),previous=id?data.events.filter(x=>simRevisionKey(x)===id):[],updated=validDraft(n)&&!ambiguous&&previous.some(x=>key(x)!==key(n)||n.instructor&&x.instructor!==n.instructor)||validDraft(n)&&!ambiguous&&previous.length>1;
   const valid=validDraft(n)&&!ambiguous,day=n.date?new Date(n.date+"T12:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}):"Date missing";
-  const timing=[n.report,n.end].filter(Boolean).join(" – ");
+  const timing=n.source==="Academy simulator"&&n.start&&n.end
+    ? n.start+"–"+n.end+(n.report?" · R "+n.report:"")
+    : [n.report,n.end].filter(Boolean).join(" – ");
   return '<details class="cvt-edit'+(valid?'':' cvt-invalid')+'" data-draft-index="'+i+'"><summary class="cvt-draft-summary"><span>'+esc(day)+'</span><b>'+esc(n.subject==="OFF"?"D":n.subject==="PUBLIC HOLIDAY"?"PH":n.subject||"Activity missing")+'</b><small>'+esc(ambiguous?"Conflicting sessions":valid?(updated?"Update · ":"")+(timing||"—"):"Needs correction")+'</small></summary>'+
   (updated?'<p><b>Replaces saved session:</b> '+esc(previous.map(x=>x.date+' '+[x.start,x.end].filter(Boolean).join('–')).join('; '))+'</p>':'')+(ambiguous?'<p>Two different schedules for this session. Remove the older draft before saving.</p>':'')+
   '<div class="cvt-edit-head"><small>'+esc(e.fileName||"Imported activity")+'</small><button type="button" data-remove="'+i+'">Remove</button></div><div class="cvt-fields">'+[["date","Date","date"],["subject","Activity","text"],["report",e.reportCalculated?"Report (auto: SIM − 1h)"+(e.reportPreviousDay?" · previous day":""):"Report"+(e.reportPreviousDay?" · previous day":""),"time"],["start","Session start","time"],["end","End","time"],["instructor","Instructor","text"],["trainees","Trainees / training partners","text"],["venue","Venue / classroom","text"],["aircraft","Aircraft / simulator","text"],["slot","Slot","text"],["detail","Other notes","text"]].map(([k,label,type])=>'<label>'+label+'<input type="'+type+'" data-index="'+i+'" data-field="'+k+'" value="'+esc(e[k]||"")+'"></label>').join("")+'<label>Source<select data-index="'+i+'" data-field="source">'+["Academy ground","Academy simulator"].map(v=>'<option '+(e.source===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label></div></details>';
@@ -169,7 +174,7 @@ function renderDraft(){
 function parseText(raw,source){
  const lines=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  const out=[];let currentDate="",pending=null,month=$("cv-training-month").value,expected="";
- const chosen=source==="auto"?(/\b(?:FBS|FFS)\s*\d\b|SIM START|SIMULATOR ROSTER/i.test(raw)?"Academy simulator":"Academy ground"):source;
+ const chosen=source==="auto"?(/\b(?:FBS|FFS)\s*\d\b|\bUPRT\s*[1-4]\s*(?:&|AND|\+|\/)\s*[1-4]\b|\bLST\b|SIM START|SIMULATOR ROSTER/i.test(raw)?"Academy simulator":"Academy ground"):source;
  if(chosen==="Academy ground"){
   
   for(const line of lines){
@@ -184,8 +189,8 @@ function parseText(raw,source){
  }else{
   for(const line of lines){
    const d=dateISO(line);if(d){currentDate=d;pending=null;expected=""}
-   const sim=line.match(/\b(FBS|FFS|RHS|EDTO|LVO)\s*[-#]?\s*(\d+)\b/i);
-   if(sim){expected="";const day=line.match(/^\s*(\d{1,2})\s+(?:B737|FBS|FFS)/i);
+   const sim=line.match(/\b(?:UPRT\s*[1-4]\s*(?:&|AND|\+|\/)\s*[1-4]|(?:FBS|FFS|RHS|EDTO|LVO)\s*[-#]?\s*\d+|LST)\b/i);
+   if(sim){expected="";const day=line.match(/^\s*(\d{1,2})\s+(?:B737|FBS|FFS|UPRT|LST)/i);
     pending={date:day?dateISO(month+"-"+day[1].padStart(2,"0")):currentDate,subject:subject(sim[0]),source:chosen,report:"",start:"",end:"",detail:""};out.push(pending);
    }
    if(pending){
@@ -222,11 +227,13 @@ function loadScript(url){return new Promise((resolve,reject)=>{const s=document.
 function calendarBlocks(canvas){
  const {width:w,height:h}=canvas, pix=canvas.getContext("2d").getImageData(0,0,w,h).data;
  const red=(x,y)=>{const i=(y*w+x)*4;return pix[i]>105&&pix[i]>pix[i+1]*1.65&&pix[i]>pix[i+2]*1.55&&pix[i+1]<115};
- // Sample rows and find contiguous red cards, allowing small gaps from white text.
+ // FSTD/LST simulator sessions are blue; dark-navy navigation is excluded.
+ const blue=(x,y)=>{const i=(y*w+x)*4;return pix[i]<95&&pix[i+1]>=35&&pix[i+1]<145&&pix[i+2]>135&&pix[i+2]>pix[i+1]*1.15&&pix[i+2]>pix[i]*2.5};
+ // Sample rows for red FFS/UPRT and blue FSTD/LST cards.
  const bands=[];let band=null;
  for(let y=0;y<h;y+=2){
   let runs=[],start=-1,last=-1;
-  for(let x=0;x<w;x+=2)if(red(x,y)){
+  for(let x=0;x<w;x+=2)if(red(x,y)||blue(x,y)){
    if(start<0||x-last>Math.max(8,w*.007)){if(start>=0)runs.push([start,last]);start=x}last=x;
   }
   if(start>=0)runs.push([start,last]);
@@ -246,16 +253,53 @@ function cropCanvas(source,x,y,w,h,scale,invert=false){
  x=Math.max(0,Math.floor(x));y=Math.max(0,Math.floor(y));w=Math.min(source.width-x,Math.ceil(w));h=Math.min(source.height-y,Math.ceil(h));
  const c=document.createElement("canvas");c.width=Math.max(1,w*scale);c.height=Math.max(1,h*scale);
  const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,x,y,w,h,0,0,c.width,c.height);
- if(invert){const d=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const a=d.data[i],b=d.data[i+1],z=d.data[i+2];const v=Math.max(0,Math.min(255,255-(Math.min(b,z)-35)*1.4));d.data[i]=d.data[i+1]=d.data[i+2]=v}ctx.putImageData(d,0,0)}
+ if(invert){const d=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const a=d.data[i],b=d.data[i+1],z=d.data[i+2];const blueCard=a<95&&b>=35&&b<145&&z>135&&z>b*1.15&&z>a*2.5;const v=blueCard?255:Math.max(0,Math.min(255,255-(Math.min(b,z)-35)*1.4));d.data[i]=d.data[i+1]=d.data[i+2]=v}ctx.putImageData(d,0,0)}
  return c;
 }
 function cardTextToRow(raw,date){
  const clean=raw.toUpperCase().replace(/[–—]/g,"-");
  const matches=[...clean.matchAll(/\b(FBS|FFS|EDTO|LVO|RHS)\s*[-#.]?\s*([0-9]{1,2})\b/g)];
+ const uprt=clean.match(/\bUPRT\s*([1-4])\s*(?:&|AND|\+|\/)\s*([1-4])\b/);
+ const activity=uprt?subject(uprt[0]):/\bLST\b/.test(clean)?"LST":matches.length?subject(matches[matches.length-1][0]):"";
  const t=times(clean.replace(/\bB737[- ]?800\b/g,""));
  const slot=clean.match(/SLOT[\s\S]*?((?:[01]\d|2[0-3])[:.]?[0-5]\d)\s*[-–—]\s*((?:[01]\d|2[0-3])[:.]?[0-5]\d)/);
  const inst=raw.match(/INSTRUCTOR\s*[:;]?\s*([\s\S]*)/i);
- return {date,subject:matches.length?subject(matches[matches.length-1][0]):"",source:"Academy simulator",report:"",start:slot?clock(slot[1].replace(".",":")):t[0]||"",end:slot?clock(slot[2].replace(".",":")):t[1]||"",detail:"",instructor:inst?inst[1].replace(/\s+/g," ").trim():"",aircraft:/B737[- ]?800/i.test(raw)?"B737-800":"",slot:clean.match(/SLOT\s*(\d+)/)?.[1]||""};
+ return {date,subject:activity,source:"Academy simulator",report:"",start:slot?clock(slot[1].replace(".",":")):t[0]||"",end:slot?clock(slot[2].replace(".",":")):t[1]||"",detail:"",instructor:inst?inst[1].replace(/\s+/g," ").trim():"",aircraft:/B737[- ]?800/i.test(raw)?"B737-800":"",slot:clean.match(/SLOT\s*(\d+)/)?.[1]||""};
+}
+// Academy calendars show grey dates belonging to adjacent months.
+// A card must occupy its day-of-week column for the selected month:
+// Dec 30 is Wednesday, while a false "Jan 30" would be Saturday.
+function selectCalendarMonthCards(entries,month){
+ const m=String(month||"").match(/^(\d{4})-(\d{2})$/);
+ if(!m||entries.length<4)return entries;
+ const year=Number(m[1]),mon=Number(m[2]);
+ const valid=entries.map((entry,index)=>{
+  const day=Number(String(entry.row?.date||"").slice(8,10));
+  const maximum=new Date(year,mon,0).getDate();
+  if(!Number.isInteger(day)||day<1||day>maximum)return null;
+  const weekday=(new Date(year,mon-1,day).getDay()+6)%7;
+  return {index,weekday,x:entry.card.left};
+ }).filter(Boolean);
+ if(valid.length<4)return entries;
+ const pitches=[];
+ for(let i=0;i<valid.length;i++)for(let j=i+1;j<valid.length;j++){
+  const diff=valid[i].weekday-valid[j].weekday;
+  if(!diff)continue;
+  const pitch=(valid[i].x-valid[j].x)/diff;
+  if(pitch>25&&pitch<900)pitches.push(pitch);
+ }
+ if(pitches.length<3)return entries;
+ const median=items=>{
+  const sorted=[...items].sort((a,b)=>a-b);
+  return sorted[Math.floor(sorted.length/2)];
+ };
+ const pitch=median(pitches);
+ const firstColumn=median(valid.map(item=>item.x-item.weekday*pitch));
+ const tolerance=Math.max(18,pitch*.22);
+ return entries.filter((entry,index)=>{
+  const found=valid.find(item=>item.index===index);
+  return !found||Math.abs(found.x-(firstColumn+found.weekday*pitch))<=tolerance;
+ });
 }
 async function calendarImageRows(file,worker,raw){
  const img=new Image(),url=URL.createObjectURL(file);
@@ -275,9 +319,9 @@ async function calendarImageRows(file,worker,raw){
   const text=(await worker.recognize(cropCanvas(c,q.left+3,q.top+3,w-6,h-6,4,true))).data.text;
   const row=cardTextToRow(text,d?dateISO(month+"-"+d[0].padStart(2,"0")):"");
   // Keep partial cards editable; never fabricate missing dates, subjects or times.
-  out.push(row);
+  out.push({row,card:q});
  }
- return out;
+ return selectCalendarMonthCards(out,month).map(entry=>entry.row);
  }finally{URL.revokeObjectURL(url)}
 }
 
@@ -526,9 +570,9 @@ function handleUpload(e){
 function isRosterEvidence(raw,rows,source){
  const t=String(raw||"");
  const header=/GROUND\s*SCHOOL|COURSE\s*SUBJECTS|FLIGHT\s*SIMULATOR\s*ROSTER|SIMULATOR\s*ROSTER|MAB\s*ACADEMY.*ROSTER/i.test(t);
- const simulator=/\b(?:FBS|FFS|RHS|EDTO|LVO)\s*[-#]?\s*\d+\b/i.test(t)&&/\b(?:SLOT|SIM\s*(?:START|END)|REPORTING\s*TIME|INSTRUCTOR)\b/i.test(t);
+ const simulator=/\b(?:(?:FBS|FFS|RHS|EDTO|LVO)\s*[-#]?\s*\d+|UPRT\s*[1-4]\s*(?:&|AND|\+|\/)\s*[1-4]|LST)\b/i.test(t)&&/\b(?:SLOT|SIM\s*(?:START|END)|REPORTING\s*TIME|INSTRUCTOR)\b/i.test(t);
  const ground=/\b(?:CLASSROOM|COURSE\s*SUBJECTS|GROUND\s*SCHOOL|OFF\s*DAY|PUBLIC\s*HOLIDAY)\b/i.test(t)&&/\b\d{1,2}\s*[-/. ]\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s*[-/. ]\s*(?:20\d{2}|\d{2})\b/i.test(t);
- const grounded=rows.some(e=>e.date&&e.subject&&((e.source==="Academy simulator"&&/^(FBS|FFS|RHS|EDTO|LVO)\s+\d+$/.test(e.subject)&&e.start&&e.end)||(e.source==="Academy ground"&&/^(CBT|PERFORMANCE|SYSTEM EXAM|LVO\s*\/\s*EDTO|PBN\s*\/\s*RNP AR|RVSM|AVSEC|SEP|OFF|PUBLIC HOLIDAY)$/.test(e.subject))));
+ const grounded=rows.some(e=>e.date&&e.subject&&((e.source==="Academy simulator"&&/^(?:(?:FBS|FFS|RHS|EDTO|LVO)\s+\d+|UPRT [1-4]&[1-4]|LST)$/.test(e.subject)&&e.start&&e.end)||(e.source==="Academy ground"&&/^(CBT|PERFORMANCE|SYSTEM EXAM|LVO\s*\/\s*EDTO|PBN\s*\/\s*RNP AR|RVSM|AVSEC|SEP|OFF|PUBLIC HOLIDAY)$/.test(e.subject))));
  return header||simulator||ground||grounded;
 }
 async function processSelected(entries){
